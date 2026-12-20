@@ -1,0 +1,25 @@
+using System.Reflection;
+namespace Kinesis;
+
+// A kit is a complete pair of motion and performance banks. Resolve only
+// keys listed by the build, never a path supplied by the user's settings.
+internal sealed record MotionKit(string Id,string Title,string Prefix)
+{
+    internal Stream Open(string leaf)
+    {
+        if(leaf.IndexOfAny(['/','\\',':'])>=0 || leaf.Contains("..", StringComparison.Ordinal))
+            throw new ArgumentException("Invalid resource",nameof(leaf));
+        return typeof(MotionKit).Assembly.GetManifestResourceStream($"Kinesis.Assets.{Prefix}.{leaf}")
+            ?? throw new InvalidDataException($"Missing resource {Id}/{leaf}");
+    }
+}
+
+internal static class Catalog
+{
+    internal const string LegacyId="sweetpie", DefaultId="kelubi";
+    internal static readonly MotionKit First=new(DefaultId,"小刻","Kelubi");
+    internal static readonly IReadOnlyList<MotionKit> Kits=Array.AsReadOnly<MotionKit>([First]);
+    internal static string? CurrentId(string? id)=>string.Equals(id,LegacyId,StringComparison.OrdinalIgnoreCase)?First.Id:id;
+    internal static MotionKit Resolve(string? id) =>
+        Kits.FirstOrDefault(k=>string.Equals(k.Id,CurrentId(id),StringComparison.OrdinalIgnoreCase))??First;
+}

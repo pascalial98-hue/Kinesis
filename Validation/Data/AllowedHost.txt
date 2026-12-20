@@ -1,0 +1,106 @@
+Actor.Sample -> FFXIVClientStructs.FFXIV.Common.Component.BGCollision.BGCollisionModule.RaycastMaterialFilter
+Dalamud
+Dalamud.Bindings.ImGui
+FFXIVClientStructs
+GamePhase.Observe -> FFXIVClientStructs.FFXIV.Client.System.Resource.Handle.PartialAnimationPackResourceHandle.Animation.get_Name
+InteropGenerator.Runtime
+LocalAnimation.ApplyPortrait -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.PartialSkeleton.GetHavokPose
+LocalAnimation.ApplyPortrait -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.GetSyncedPoseLocalSpace
+LocalAnimation.Capture -> FFXIVClientStructs.FFXIV.Common.Math.Quaternion.op_Implicit
+LocalAnimation.Capture -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.AccessBoneLocalSpace
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.AccessSyncedPoseLocalSpace
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.GetSyncedPoseLocalSpace
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.GetSyncedPoseModelSpace
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Quaternion.hkQuaternionf.W
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Quaternion.hkQuaternionf.X
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Quaternion.hkQuaternionf.Y
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Quaternion.hkQuaternionf.Z
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Vector.hkVector4f.X
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Vector.hkVector4f.Y
+LocalAnimation.Commit -> FFXIVClientStructs.Havok.Common.Base.Math.Vector.hkVector4f.Z
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.IsJumping
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.get_IsWeaponDrawn
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Game.Control.MoveControl.MoveController.get_IsSwimming
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.Instance
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.ObjectArrays.get_IndexSorted
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.PartialSkeleton.GetHavokPose
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.GetModelType
+LocalAnimation.Mix -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+LocalAnimation.Mix -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.GetSyncedPoseLocalSpace
+LocalAnimation.Readback -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.PartialSkeleton.GetHavokPose
+LocalAnimation.SampleModel -> FFXIVClientStructs.FFXIV.Common.Math.Quaternion.op_Implicit
+LocalAnimation.Start -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
+LocalAnimation.Start -> Dalamud.Plugin.Services.ISigScanner.TryScanText
+LocalAnimation.TerrainOnly -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.Instance
+LocalAnimation.TerrainOnly -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.ObjectArrays.get_IndexSorted
+LocalAnimation.TerrainOnly -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.PartialSkeleton.GetHavokPose
+LocalAnimation.TerrainOnly -> FFXIVClientStructs.Havok.Animation.Rig.hkaPose.GetSyncedPoseLocalSpace
+Lumina
+Lumina.Excel
+Plugin..ctor -> Dalamud.Plugin.Services.ICommandManager.AddHandler
+Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.IsJumping
+Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.get_IsWeaponDrawn
+Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Game.Control.MoveControl.MoveController.get_IsSwimming
+Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.GetModelType
+Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+Plugin.AnyNewInput -> FFXIVClientStructs.FFXIV.Client.System.Input.KeyboardInputData.get_KeyState
+Plugin.Budget -> FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance
+Plugin.Dispose -> Dalamud.Plugin.Services.ICommandManager.RemoveHandler
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Client.Game.Control.Control.Instance
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Client.Graphics.Kernel.Device.Instance
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.RenderTargetManager.Instance
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManager.Instance
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManager.get_CurrentCamera
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Common.Math.Matrix4x4.op_Implicit
+Plugin.DrawStage -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+Plugin.GameplayView -> FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.GetActiveCamera
+Plugin.GameplayView -> FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance
+Plugin.GameplayView -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManager.Instance
+Plugin.GameplayView -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CameraManager.get_CurrentCamera
+Plugin.GameplayView -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+Plugin.Ground -> FFXIVClientStructs.FFXIV.Client.Game.Control.InputManager.IsAutoRunning
+Plugin.Ground -> FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance
+Plugin.Ground -> FFXIVClientStructs.FFXIV.Client.UI.UIInputData.Instance
+Plugin.InstallGround -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
+Plugin.InstallGround -> Dalamud.Plugin.Services.ISigScanner.ScanText
+Plugin.Jump -> FFXIVClientStructs.FFXIV.Client.UI.UIInputData.IsInputIdDown
+Plugin.Lateral -> FFXIVClientStructs.FFXIV.Client.UI.UIInputData.IsInputIdDown
+Plugin.ReadStrideKey -> FFXIVClientStructs.FFXIV.Client.Game.Control.InputManager.IsAutoRunning
+Plugin.ReadStrideKey -> FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance
+Plugin.ReadStrideKey -> FFXIVClientStructs.FFXIV.Client.UI.UIInputData.Instance
+Plugin.ReadStrideKey -> FFXIVClientStructs.FFXIV.Client.UI.UIInputData.IsInputIdDown
+Plugin.StageGain -> FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance
+Plugin.Update -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.GetCharacterBase
+Plugin.VerifiedGround -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.GetCharacterBase
+System.Collections
+System.Collections.Concurrent
+System.IO.Compression
+System.IO.FileSystem.DriveInfo
+System.Linq
+System.Memory
+System.Numerics.Vectors
+System.Runtime
+System.Runtime.InteropServices
+System.Security.Cryptography
+System.Threading
+TerraFX.Interop.Windows
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.IsJumping
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.get_IsWeaponDrawn
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Game.Control.MoveControl.MoveController.get_IsSwimming
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.GetModelType
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+TerrainLayer.Eligible -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.Object.GetObjectType
+TerrainLayer.Frame -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.Instance
+TerrainLayer.Frame -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.ObjectArrays.get_IndexSorted
+TerrainLayer.Frame -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+TerrainLayer.Frame -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+TerrainLayer.Merge -> FFXIVClientStructs.FFXIV.Common.Math.Quaternion.op_Implicit
+TerrainLayer.Merge -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+TerrainLayer.Select -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit
+WorldGround.FindPlates -> FFXIVClientStructs.FFXIV.Client.LayoutEngine.Terrain.TerrainManager.get_PathString
+WorldGround.Scan -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+WorldGround.Scan -> FFXIVClientStructs.FFXIV.Client.LayoutEngine.Layer.BgPartsLayoutInstance.GetPrimaryPath
+WorldGround.Scan -> FFXIVClientStructs.FFXIV.Client.LayoutEngine.LayoutWorld.Instance
+WorldGround.Scan -> FFXIVClientStructs.FFXIV.Common.Math.Quaternion.op_Implicit
+WorldGround.Scan -> FFXIVClientStructs.FFXIV.Common.Math.Vector3.op_Implicit

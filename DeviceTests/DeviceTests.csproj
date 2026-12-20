@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+ <OutputType>Exe</OutputType>
+ <TargetFramework>net10.0-windows7.0</TargetFramework>
+ <PlatformTarget>x64</PlatformTarget>
+ <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+ <ImplicitUsings>enable</ImplicitUsings>
+ <Nullable>enable</Nullable>
+ <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+ <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+</PropertyGroup>
+<ItemGroup>
+ <Compile Include="../Runtime/*.cs;../Library/*.cs;../Stage/*.cs;../Review/GpuScene.cs;../Adapter/CueAudio.cs"/>
+ <EmbeddedResource Include="../Review/*.cso" LogicalName="Kinesis.%(Filename)%(Extension)"/>
+ <EmbeddedResource Include="../Assets/Kelubi/*" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)"/>
+ <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)\TerraFX.Interop.Windows.dll</HintPath></Reference>
+</ItemGroup>
+</Project>

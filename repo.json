@@ -1,0 +1,43 @@
+[
+  {
+    "Author": "pascalial98-hue",
+    "Name": "Kinesis · 律动",
+    "InternalName": "Kinesis",
+    "AssemblyVersion": "0.2.2.0",
+    "ApplicableVersion": "any",
+    "DalamudApiLevel": 15,
+    "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
+    "Punchline": "为本机角色切换移动与待机动作套装。输入 /kinesis 打开套装库。",
+    "Description": "内置「小刻 · Kelubi」，适用于 Midlander 系兼容骨架。包含站立、步行、慢跑、疾跑、折返、跳跃、地面 IK 和循环待机演出。无需外部动作模组或 C+。\n\n左下角控制整个动作系统。惯性移动会在非战斗收步和折返时短暂延续或延后移动输入，可在套装内关闭。请先停用 Kinesis 开发版和旧动作控制器。\n\nOpen /kinesis to configure movement, idle performances and visual height. Inertia affects movement timing outside combat. Chinese UI.",
+    "Tags": [
+      "movement",
+      "animation",
+      "idle",
+      "动作",
+      "移动",
+      "待机",
+      "小刻",
+      "Kelubi"
+    ],
+    "Changelog": "0.2.2.0 · 首次公开发布。内置小刻套装与循环待机演出。全局开关位于套装库左下角，暂停回到无主题首页，恢复时记住上次选择。支持套装高度微调，待机声音切回前台可按动作进度续播。",
+    "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
+    "ImageUrls": [
+      "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/kelubi.png",
+      "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/library.png",
+      "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/paused.png"
+    ],
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "AcceptsFeedback": false,
+    "TestingAssemblyVersion": "0.2.2.0",
+    "TestingDalamudApiLevel": 15,
+    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.2.0/Kinesis.zip",
+    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.2.0/Kinesis.zip",
+    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.2.0/Kinesis.zip",
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "LastUpdate": 1797769898
+  }
+]

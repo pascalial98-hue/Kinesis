@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows7.0</TargetFramework>
+    <Version>0.2.2.0</Version>
+    <FileVersion>0.2.2.0</FileVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Authors>pascalial98-hue</Authors>
+    <RepositoryUrl>https://github.com/pascalial98-hue/Kinesis</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Runtime/*.cs;Adapter/*.cs;Library/*.cs;Stage/*.cs;Review/*.cs"/>
+    <EmbeddedResource Include="Assets/Kelubi/Contact20.bin;Assets/Kelubi/Direction.gz;Assets/Kelubi/Jump51.gz;Assets/Kelubi/Motion22.gz;Assets/Kelubi/Paw2.gz;Assets/Kelubi/Performance.gz;Assets/Kelubi/PivotTracks.bin;Assets/Kelubi/SideWalk.gz;Assets/Kelubi/Turns25.gz" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Review/ScenePS.cso;Review/SceneVS.cso" LogicalName="Kinesis.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Skin/Atlas.png" LogicalName="Kinesis.Skin.%(Filename)%(Extension)" />
+    <Reference Include="Dalamud;Dalamud.Bindings.ImGui;FFXIVClientStructs;InteropGenerator.Runtime;Lumina;Lumina.Excel;TerraFX.Interop.Windows">
+      <HintPath>$(DalamudLibPath)\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <None Update="Kinesis.json" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

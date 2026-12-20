@@ -4,14 +4,14 @@ using static Kinesis.MotionMath;
 namespace Kinesis;
 
 // The two halves of an ordinary game step. The first may retain a recent
-// forward axis, the second can ONLY reduce the allowance the host returned.
+// manual axis, the second can ONLY reduce the allowance the host returned.
 // No timer, autonomous input source, world-space output or queued distance.
 internal readonly record struct GroundTick(uint Index,double Now,float Dt,Vector2 At,float Yaw,
     StrideKey Key,Vector2 Raw,bool Pressed=false)
 {
     internal bool Valid=>double.IsFinite(Now) && float.IsFinite(At.LengthSquared()+Yaw+Raw.LengthSquared())
-        && Dt is >=.00035f and <=.0834f && Key is >=StrideKey.None and <=StrideKey.Both;
-    internal bool Manual=>Key is StrideKey.Forward or StrideKey.Back && Raw.LengthSquared() is >=.5f and <1.15f;
+        && Dt is >=.00035f and <=.0834f && Key.GroundKey();
+    internal bool Manual=>Key.Single() && Raw.LengthSquared() is >=.5f and <1.15f;
 }
 internal readonly record struct DriveOptions(bool Enabled,bool Turns,bool Camera,bool Full,float Gain,bool SoftDash=false)
 {
@@ -33,10 +33,11 @@ internal sealed class StrideDrive
     private float travelled,held;
     private StrideKey approach,key;
     private Vector2 manual,origin,course;
-    private float yaw,seconds,gain,prior,scheduled,peak,along,side,missing,slope;
+    private float yaw,incoming,seconds,gain,prior,scheduled,peak,along,side,missing,slope;
     private double readyAt,manualAt,started,lastGraph;
-    private bool armed,witnessed,confirmed,full,seen,issued,answered,manualSample,lineHeld,walkPause;
-    private bool Exiting=>mode==Roll.Keys && gait==Gait.Sprint && confirmed &&
+    private bool armed,witnessed,confirmed,full,seen,issued,answered,manualSample,lineHeld,neutralGap;
+    private bool transverse;
+    private bool Exiting=>mode==Roll.Keys && !transverse && gait==Gait.Sprint && confirmed &&
         seconds>=Path.End-.080f && sample.Manual && sample.Key==key && issued && answered &&
         granted>0 && !offer.Retain && along<-.85f && Math.Abs(Wrap(sample.Yaw-yaw-MathF.PI))<4*Rad;
     private uint tick,witness;
@@ -56,6 +57,11 @@ internal sealed class StrideDrive
     internal DriveResult Last {get;private set;}
     internal bool Engaged=>Driving || armed || candidate!=Gait.Idle || arcActive || onset.Active;
     internal bool Active=>Driving;
+    // Preserve a neutral gap only for an already observed A/D approach.
+    // Any mixed, unknown or cross-axis sample releases the old receipt.
+    internal bool Accepts(StrideKey input,bool strafe)=>
+        input.GroundKey() && (!strafe || input.SideKey() || input==StrideKey.SideBoth ||
+            input==StrideKey.None && approach.SideKey());
     internal Roll Kind=>mode;
     internal float Elapsed=>seconds;
     internal bool Pending(uint index)=>seen && tick==index && (issued || manualSample);
@@ -65,24 +71,27 @@ internal sealed class StrideDrive
     // for a continuing pivot. Either callback may arrive first in the frame.
     internal void Observe(in AnimationFrame f,in DriveOptions opt,double now)
     {
-        if(!opt.Ready || !f.Active || f.Input.AutoRun || !f.Input.Valid || f.Input.Binding.Paw || f.Input.Binding.Strafe!=0 || f.Input.Input==StrideKey.Lateral ||
+        if(!opt.Ready || !f.Active || f.Input.AutoRun || !f.Input.Valid || f.Input.Binding.Paw || !Accepts(f.Input.Input,f.Input.Binding.Strafe!=0) ||
            f.Cause==Change.Demo || !double.IsFinite(now))
         { Reset();return; }
         lastGraph=now;
         onset.Observe(f,opt.SoftDash && !Driving && !arcActive,now);
         var k=f.State;var input=f.Input.Input;
-        bool walk=k.Gait==Gait.Walk && opt.Turns;
+        bool lateral=f.Motion.SideGait!=Gait.Idle;
+        var movingGait=lateral?f.Motion.SideGait:k.Gait;
+        bool walk=movingGait==Gait.Walk && opt.Turns;
         // Accumulate actual uninterrupted travel, including the final
         // straight strides of a turn-start or the measured outgoing push.
         // A retained incoming axis must never arm itself. Issuing another
         // step still requires a fresh, matching, *manual* ground receipt.
         bool pushing=mode==Roll.Keys && input==key && seconds>Path.Apex &&
             Vector2.Dot(f.Motion.Delta,course)<-.91f*f.Motion.Distance;
-        bool straight=k.Moving && (k.Gait==Gait.Sprint || walk) && f.Input.Binding.Gait==k.Gait &&
-            input is StrideKey.Forward or StrideKey.Back && f.Motion.Speed>1.1f &&
-            (pushing || !Driving && MathF.Cos(f.Motion.Heading-f.Input.Facing)>.96f);
-        if(!straight || k.Gait!=qualifying || input!=qualifyingKey)
-        {held=travelled=0;qualifying=k.Gait;qualifyingKey=input;}
+        bool straight=k.Moving && (movingGait==Gait.Sprint || walk) && f.Motion.Speed>1.1f &&
+            (lateral ? opt.Turns && !Driving && !k.Turning && !f.Motion.Reverse :
+                f.Input.Binding.Gait==k.Gait && f.Input.Binding.Strafe==0 && input.Single() &&
+                (pushing || !Driving && MathF.Cos(f.Motion.Heading-f.Input.Facing)>.96f));
+        if(!straight || movingGait!=qualifying || input!=qualifyingKey || candidate!=Gait.Idle && lateral!=transverse)
+        {held=travelled=0;qualifying=movingGait;qualifyingKey=input;}
         if(straight)
         {
             held=Math.Min(1,held+f.Input.Dt);
@@ -94,7 +103,7 @@ internal sealed class StrideDrive
             {
                 Roll.Keys=>opt.Turns && k.Mode==PivotMode.Keys && k.Gait==gait && input==key,
                 Roll.Release=>k.Node==Node.Brake && k.Gait==Gait.Sprint && input==StrideKey.None,
-                _=>k.Moving && k.Gait==gait && input==StrideKey.Both
+                _=>k.Moving && k.Gait==gait && input==approach.Pair()
             };
             if(match)confirmed=true;
             else if(input!=key && Exiting)return;
@@ -105,7 +114,7 @@ internal sealed class StrideDrive
             return;
         }
         arcActive=false;arcShare=0;
-        if(opt.Turns && opt.Camera && input is StrideKey.Forward or StrideKey.Back)
+        if(opt.Turns && opt.Camera && input.Single() && !lateral && f.Input.Binding.Strafe==0)
         {
             var arc=new TurnEnvelope(k.Gait,opt.Full);
             if(k.Mode==PivotMode.Curve && arc.Valid && f.ArcClock<arc.ArcEnd)
@@ -120,21 +129,30 @@ internal sealed class StrideDrive
         bool cruise=straight && held>=(walk?.16f:.26f) && travelled>=(walk?.20f:.85f);
         if(cruise)
         {
-            if(candidate!=k.Gait || approach!=input)Disarm();
-            candidate=k.Gait;approach=input;readyAt=now;
+            if(candidate!=movingGait || approach!=input || lateral!=transverse)Disarm();
+            candidate=movingGait;approach=input;readyAt=now;transverse=lateral;
+            if(lateral)incoming=f.Motion.Heading;
         }
         else if(candidate!=Gait.Idle)
         {
             // Leave one edge for the ground callback, including a short
             // neutral gap on a walking turn, but not a change of gait.
-            if(input==approach || f.Input.Binding.Gait==Gait.Run ||
+            if(transverse)
+            {
+                if(!opt.Turns || now-readyAt>SideApproach.Gap ||
+                   !(input is StrideKey.None or StrideKey.SideBoth ||
+                     TurnEnvelope.Opposite(approach,input) && k.Mode==PivotMode.Keys && k.Gait==candidate))
+                    Disarm();
+            }
+            else if(input==approach || input.Single() && input.SideKey()!=approach.SideKey() ||
+               input.Chord() && input!=approach.Pair() || f.Input.Binding.Gait==Gait.Run ||
                now-readyAt>(candidate==Gait.Walk?.175:.105))Disarm();
         }
     }
 
     private void Disarm()
     {
-        armed=witnessed=manualSample=walkPause=false;
+        armed=witnessed=manualSample=neutralGap=transverse=false;
         candidate=Gait.Idle;approach=StrideKey.None;
     }
     internal void Reset()
@@ -170,7 +188,7 @@ internal sealed class StrideDrive
         bool chord=mode==Roll.Chord;
         if(!Driving){gait=candidate;full=opt.Full;prior=0;yaw=f.Yaw;}
         held=travelled=0;
-        mode=next;key=f.Key;started=f.Now;origin=f.At;course=Axis(yaw);
+        mode=next;key=f.Key;started=f.Now;origin=f.At;course=Axis(transverse?incoming:yaw);
         gain=opt.Gain;slope=1.55f;confirmed=issued=answered=armed=false;
         if(next==Roll.Keys)
         {
@@ -275,31 +293,32 @@ internal sealed class StrideDrive
             {
                 if(f.Now-readyAt is <0 or >.105){Disarm();return default;}
                 manual=f.Raw/Math.Max(1,f.Raw.Length());manualAt=f.Now;yaw=f.Yaw;
-                walkPause=false;armed=manualSample=true;return default;
+                neutralGap=false;armed=manualSample=true;return default;
             }
             bool walk=candidate==Gait.Walk;
-            bool edge=armed && witnessed && f.Now>=manualAt && f.Now-manualAt<=(walk?.174:.09) &&
-                f.Now-readyAt<=(walk?.175:.105) && Aligned(f.Yaw,yaw);
+            bool lateral=transverse;
+            bool edge=armed && witnessed && f.Now>=manualAt && f.Now-manualAt<=(lateral?SideApproach.Gap:walk?.174:.09) &&
+                f.Now-readyAt<=(lateral?SideApproach.Gap:walk?.175:.105) && Aligned(f.Yaw,yaw);
             if(!edge){Disarm();return default;}
-            if(walk && opt.Turns && f.Key is StrideKey.Both or StrideKey.None && f.Raw==Vector2.Zero)
+            if((walk || lateral) && opt.Turns && (f.Key==StrideKey.None ||
+               f.Key==approach.Pair()) && f.Raw==Vector2.Zero)
             {
-                if((!walkPause && unchecked(f.Index-witness)>2) || (f.Pressed && f.Key==StrideKey.None))
+                if((!neutralGap && unchecked(f.Index-witness)>2) || (f.Pressed && f.Key==StrideKey.None))
                     return Finish(EndStep.Interrupted);
-                walkPause=true;return default;
+                neutralGap=true;return default;
             }
             bool opposite=opt.Turns && TurnEnvelope.Opposite(approach,f.Key);
-            if((unchecked(f.Index-witness)>2 && !walkPause) || (walk && !opposite))
+            if((unchecked(f.Index-witness)>2 && !neutralGap) || ((walk || lateral) && !opposite))
                 return Finish(EndStep.Unconfirmed);
             if(opposite && Reversed(f))
             {
                 Begin(Roll.Keys,f,opt);
-                // Walk already stopped in a neutral gap. Only reduce the
-                // live new step until the foot plants. Never restart W.
-                if(walk && walkPause)gain=0;
-                walkPause=false;
+                // Never restart a stopped approach after a neutral gap.
+                if(neutralGap)gain=0;
+                neutralGap=false;
             }
-            else if(!walk && f.Key==StrideKey.None && !f.Pressed && f.Raw==Vector2.Zero)Begin(Roll.Release,f,opt);
-            else if(!walk && opt.Turns && f.Key==StrideKey.Both && f.Raw==Vector2.Zero)Begin(Roll.Chord,f,opt);
+            else if(!lateral && !walk && f.Key==StrideKey.None && !f.Pressed && f.Raw==Vector2.Zero)Begin(Roll.Release,f,opt);
+            else if(!lateral && !walk && opt.Turns && f.Key==approach.Pair() && f.Raw==Vector2.Zero)Begin(Roll.Chord,f,opt);
             else return Finish(EndStep.Interrupted);
         }
         else if(mode is Roll.Release or Roll.Chord && opt.Turns && TurnEnvelope.Opposite(approach,f.Key) &&

@@ -8,7 +8,7 @@ namespace Kinesis;
 // is extracted into the world. The game supplies actual ground travel.
 internal sealed class BodyWarp
 {
-    private float origin,baseGoal,arc,offset,viewOrigin,previousCourse;
+    private float origin,baseGoal,arc,offset,viewOrigin,previousCourse,sideOffset;
     private float reach,aim,release,impact,ownYaw,authority;
     private float outgoing,matchOffset,previewAngle,curveLimit,sweepArc,sweepPeak,spin,entrySpin;
     internal float SweepDelay {get;private set;}
@@ -45,6 +45,14 @@ internal sealed class BodyWarp
                 entrySpin=MathF.CopySign(Math.Min(Math.Min(Math.Abs(spin)*.85f,11f),.48f*Math.Abs(gap)/f.Dt),spin);
         }
         origin=Wrap(origin+entrySpin*f.Dt);
+        sideOffset=0;
+        if(state.Mode==PivotMode.Keys && m.Cross)
+        {
+            // The lateral rig faces across the measured course. Line up
+            // during loading so the actual pivot still covers a half-turn.
+            sideOffset=Wrap(origin-m.Approach);
+            origin=m.Approach;
+        }
         ownYaw=origin;
         if(state.Mode==PivotMode.Stationary)origin=Wrap(f.RigYaw-angle);
         previousCourse=m.Heading;
@@ -105,7 +113,8 @@ internal sealed class BodyWarp
         bool sweeping=k.Mode==PivotMode.Curve && k.Gait==Gait.Sprint;
         float difference=Wrap(m.Heading-baseGoal);
         bool reliable=m.Speed>(k.Gait==Gait.Sprint?.54f:.26f) &&
-            (f.Binding.Gait==k.Gait || f.Binding.Gait==Gait.Idle && m.Speed>1.0f);
+            (f.Binding.Gait==k.Gait || f.Binding.Gait==Gait.Idle && m.Speed>1.0f ||
+             sideOffset!=0 && SideApproach.Compatible(k.Gait,f.Binding.Gait));
         if(keys && f.Travel.Pivot && f.Travel.Elapsed<=f.Travel.Envelope.Apex)reliable=false;
         float clear=f.Travel.Pivot?f.Travel.Envelope.Apex+.032f:.231f;
         bool outStep=!keys || observed || Math.Abs(difference)<2.55f || age>clear ||
@@ -119,13 +128,13 @@ internal sealed class BodyWarp
                 // Only extrapolate across a held step when the last real
                 // course tracked this view. A free look cannot start a turn.
                 preview=float.IsFinite(f.View) &&
-                    Math.Abs(Wrap(m.Heading-f.View-(f.Input==StrideKey.Back?MathF.PI:0)))<.32f;
+                    Math.Abs(Wrap(m.Heading-f.View-f.Input.ViewOffset()))<.32f;
                 viewOrigin=f.View-difference;
             }
         }
         else if(preview && float.IsFinite(f.View) && age<.38f &&
             (!observed || sweeping && f.Travel.Mode==Roll.Arc &&
-                f.Input is StrideKey.Forward or StrideKey.Back))
+                f.Input.Single()))
         {
             float step=Wrap(f.View-viewOrigin-previewAngle);
             if(Math.Abs(step)>1.48f)preview=false;
@@ -150,7 +159,7 @@ internal sealed class BodyWarp
     }
 
     internal Warp Evaluate(in StateKey key,in Trajectory m,in FrameInput f,in Settings opt,
-        in RootSample root,float age,float depth,float stretch,bool metered=false,float brakeLead=0)
+        in RootSample root,float age,float depth,float stretch,bool metered,float brakeLead,float rejoin,in FacingBlend steering)
     {
         bool fast=key.Gait==Gait.Sprint;
         float weight=0,target=f.RigYaw;
@@ -185,8 +194,16 @@ internal sealed class BodyWarp
                 }
                 // One world heading for both the turn and any course change.
                 // The rig's current yaw is removed when the pose is submitted.
+                float sideLoad=0;
+                if(sideOffset!=0)
+                {
+                    const float load=.145f;
+                    sideLoad=sideOffset*(1-Ease(age/load));
+                    float span=key.Gait==Gait.Walk?.36f:.244f;
+                    progress=Math.Min(progress,Ease((age-load)/span));
+                }
                 float redirect=fast && key.Mode!=PivotMode.Keys?Ease(age/.159f):progress;
-                target=origin+arc*progress+correction*redirect;
+                target=origin+sideLoad+arc*progress+correction*redirect;
             }
             float cap=f.Dt*(key.Mode==PivotMode.Curve?curveLimit:fast?23.4f:21.8f);
             if(key.Mode==PivotMode.Curve && fast && curveLimit<21.8f)
@@ -196,7 +213,7 @@ internal sealed class BodyWarp
                 target+=entrySpin*age*(1-Ease(age/.062f));
             }
             if(valid && age>0)target=Visible+Math.Clamp(Wrap(target-Visible),-cap,cap);
-            weight=1-Ease((root.Time/root.Bones.Clip.Duration-.82f)/.18f);
+            weight=sideOffset!=0?1-Ease(rejoin):1-Ease((root.Time/root.Bones.Clip.Duration-.82f)/.18f);
             if(!observed && key.Mode==PivotMode.Stationary)aim=0;
         }
         else
@@ -208,6 +225,11 @@ internal sealed class BodyWarp
                 weight=remain;
             }
             aim*=1-Damp(f.Dt,.053f);
+            if(steering.Active)
+            {
+                target=steering.Yaw;
+                weight=steering.Authority;
+            }
         }
         authority=weight;ownYaw=Wrap(target);
         float visible=Wrap(f.RigYaw+weight*Wrap(ownYaw-f.RigYaw));
@@ -245,7 +267,7 @@ internal sealed class BodyWarp
         if(!opt.Transitions)shift=default;
         float look=weight*aim;
         if(key.Node==Node.Stride)
-            look=.27f*Math.Clamp(Wrap(Bearing(m.Next(.10f))-m.Heading),-.36f,.36f)*Ease(m.Speed/1.6f);
+            look=steering.Active?steering.Look:.27f*Math.Clamp(Wrap(Bearing(m.Next(.10f))-m.Heading),-.36f,.36f)*Ease(m.Speed/1.6f);
         return new(ownYaw,weight,look,shift,stretch,force);
     }
 }

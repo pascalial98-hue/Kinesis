@@ -136,7 +136,7 @@ internal sealed class BlendTree(MotionBank bank)
         return Score(l)<Score(r)?Side.Left:Side.Right;
     }
 
-    private StridePose Base(Gait g,float phase,float rate,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack)
+    private StridePose Base(Gait g,float phase,float rate,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack,in FacingBlend steering)
     {
         float dt=f.Dt;
         var node=key.Node;
@@ -169,6 +169,8 @@ internal sealed class BlendTree(MotionBank bank)
         float change=Wrap(m.Heading-previousHeading);
         float turn=tracking && hasCourse && Math.Abs(change)<.58f ?
             Math.Clamp(change/(dt*2.55f),-1,1):0;
+        if(steering.Active)
+            turn=Math.Clamp(steering.Speed/3.8f,-1,1)*steering.Authority;
         previousHeading=m.Heading;hasCourse=tracking;
         if(key.Turning)wake=lateral=0;
         lateral+=(turn-lateral)*Damp(dt,.10f);
@@ -198,10 +200,10 @@ internal sealed class BlendTree(MotionBank bank)
 
     internal PoseTree Evaluate(StateKey key,Clip? clip,float clock,float age,float sourceRate,
         float phase,float phaseRate,in Trajectory m,in FrameInput f,in Settings opt,float join,
-        float earlyJoin,float depth,float entryGain,bool external)
+        float earlyJoin,float depth,float entryGain,bool external,in FacingBlend steering)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
-        var basis=Base(g,phase,phaseRate,m,f,key,opt.Profile??MotionProfile.Authored);
+        var basis=Base(g,phase,phaseRate,m,f,key,opt.Profile??MotionProfile.Authored,steering);
         if(clip==null)return new(basis,default,default,join);
         float t=clock,d=clip.Duration;
         float left=Math.Max(0,d-t);

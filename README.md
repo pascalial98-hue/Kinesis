@@ -32,6 +32,10 @@ https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/repo.json
 
 `/kinesis` 打开或关闭设置。窗口关闭不影响运行。`/kinesis off` 暂停，`/kinesis on` 恢复。
 
+**左右折返**　面向左右移动时，快速反按 A、D 会像 W、S 一样完成转身。使用横移绑定时，转身后接回横移。改键后按游戏绑定的方向识别。
+
+**八向换键**　从 W 经 W+A 转到 A 时，脚下方向立即改变，身体和重心平滑跟上。关闭「惯性移动」后，这段视觉过渡仍然保留。
+
 <details>
 <summary>查看初始页与暂停页</summary>
 

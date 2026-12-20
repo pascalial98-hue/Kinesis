@@ -63,7 +63,7 @@ internal struct SideEntry
             // steps, so use the departing clock instead of world speed.
             span=(k.Gait==Gait.Walk?.290f:.252f)/Math.Clamp(cadence*k.Gait.Period(),1,1.22f);
         }
-        if(direction==0 || target<=0 && f.Input!=StrideKey.Lateral)
+        if(direction==0 || target<=0 && !f.LateralInput)
         {
             // A tap can give us the native forward sample while the side
             // weighting is still in flight. Rejoin from the moving legs,

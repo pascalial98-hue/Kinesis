@@ -69,7 +69,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         pi.UiBuilder.Draw += Draw;
         pi.UiBuilder.OpenMainUi += Open;
         pi.UiBuilder.OpenConfigUi += Open;
-        log.Information($"Kinesis 0.2.2.0 loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}.");
+        log.Information($"Kinesis 0.2.3.0 loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}.");
     }
 
     // Read only the active gameplay view. A cutscene, alternate camera
@@ -176,11 +176,12 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             bool pressedJump=controls.Jump;
             if(pressedJump || controls.AutoRun)DropGround();
             if(input==StrideKey.Other){Release("跳跃或复合转向");return;}
-            if(input==StrideKey.Lateral || live.NativeStrafe)DropGround();
+            bool driveInput=drive.Accepts(input,live.NativeStrafe);
+            if(!driveInput)DropGround();
             if(!visual.Start(interop,scanner)){Release("保持游戏原动作");return;}
             var q=model->Skeleton->Transform.Rotation;
             float rig=MotionMath.YawOf(new(q.X,q.Y,q.Z,q.W),c->Rotation);
-            float view=input is StrideKey.Forward or StrideKey.Back or StrideKey.Both?GameplayView():float.NaN;
+            float view=input.Single() || input.Chord()?GameplayView():float.NaN;
             var inputFrame=new FrameInput(dt,pos,c->Position.Y,model->Skeleton->Transform.Scale.Z,
                 c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
             var frame=graph.Tick(inputFrame,config.Options(),visual.Support);
@@ -194,7 +195,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             current=frame;
             state=Label(frame);
             if(!inTransition && !pressedJump && !controls.AutoRun && frame.State.Group!=Branch.Jump &&
-               input!=StrideKey.Lateral && !live.NativeStrafe && source.Drive)AfterGraph(frame);
+               driveInput && source.Drive)AfterGraph(frame);
             else DropGround();
             if(record.Armed && (frame.State.Node==Node.Pivot ||
                 frame.State is { Node:Node.Brake,Gait:Gait.Sprint } && frame.Cause==Change.Release))
@@ -220,7 +221,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         Node.Takeoff=>"跃起 · "+GaitName(frame.State.Gait),Node.Fall=>"滞空",
         Node.Land=>(frame.Tree.Basis.Low.Clip?.Name.StartsWith("heavy_",StringComparison.Ordinal)==true?"重落地 · ":"落地 · ")+GaitName(frame.State.Gait),
         Node.Idle=>"站立",Node.PawHold=>"抬爪",Node.PawIntro=>"抬爪起势",
-        Node.Pivot=>frame.State.Mode==PivotMode.Keys?"换键折返":"大角度变向",
+        Node.Pivot=>frame.State.Mode==PivotMode.Keys && frame.Input.Input.SideKey()?GaitName(frame.State.Gait)+" · 左右折返":
+            frame.State.Mode==PivotMode.Keys?"换键折返":"大角度变向",
         Node.TurnStand=>"原地转身",Node.TurnStart=>"转身起步",Node.Brake=>"收步",
         Node.Dash=>"疾跑前冲",Node.Start=>"起步",Node.Downshift=>"减速",
         Node.Stride=>GaitName(frame.State.Gait),

@@ -71,7 +71,7 @@ internal sealed class WeightResponse
         var m=f.Motion;
         var key=f.Input.Input;
         var v=Axis(m.Heading)*Math.Min(m.Speed,10.5f);
-        bool steady=key==priorKey && key is StrideKey.Forward or StrideKey.Back or StrideKey.Lateral &&
+        bool steady=key==priorKey && (key.Direction() || key==StrideKey.Lateral) &&
             f.State.Node==Node.Stride && !f.Input.Travel.Active;
         priorKey=key;
         if(steady && missing==0 && !m.Moving && measured.LengthSquared()>.36f)
@@ -91,7 +91,7 @@ internal sealed class WeightResponse
         var m=f.Motion;
         var state=f.State;
         bool flying=state.InAir;
-        bool side=f.Input.Input==StrideKey.Lateral || Math.Abs(f.Input.Binding.Strafe)>.06f;
+        bool side=f.Input.LateralInput || Math.Abs(f.Input.Binding.Strafe)>.06f;
         bool rest=ready && measured.LengthSquared()<.01f && f.Age==0 && state.Node is Node.Start or Node.Dash;
         var v=Velocity(f);
         // The contact at the exact edge still belongs to the stand.

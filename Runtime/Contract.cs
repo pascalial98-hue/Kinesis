@@ -37,7 +37,48 @@ internal readonly record struct Gains(bool Transitions, float Hair, float Ears, 
 }
 
 
-internal enum StrideKey { None, Forward, Back, Both, Lateral, Other }
+// Lateral covers ambiguous combinations and old traces without signed keys.
+internal enum StrideKey
+{
+    None, Forward, Back, Both, Lateral, Other, Left, Right, SideBoth,
+    ForwardLeft, ForwardRight, BackLeft, BackRight
+}
+internal static class StrideKeys
+{
+    internal static bool SideKey(this StrideKey k)=>k is StrideKey.Left or StrideKey.Right;
+    internal static bool Single(this StrideKey k)=>k is StrideKey.Forward or StrideKey.Back || k.SideKey();
+    internal static bool Diagonal(this StrideKey k)=>k is >=StrideKey.ForwardLeft and <=StrideKey.BackRight;
+    internal static bool Direction(this StrideKey k)=>k.Single() || k.Diagonal();
+    internal static bool GroundKey(this StrideKey k)=>k==StrideKey.None || k.Single() || k.Chord();
+    internal static bool Chord(this StrideKey k)=>k is StrideKey.Both or StrideKey.SideBoth;
+    internal static StrideKey Pair(this StrideKey k)=>k.SideKey()?StrideKey.SideBoth:StrideKey.Both;
+    internal static float ViewOffset(this StrideKey k)=>k switch
+    {
+        StrideKey.Left=>MathF.PI*.5f, StrideKey.Right=>-MathF.PI*.5f,
+        StrideKey.ForwardLeft=>MathF.PI*.25f, StrideKey.ForwardRight=>-MathF.PI*.25f,
+        StrideKey.BackLeft=>MathF.PI*.75f, StrideKey.BackRight=>-MathF.PI*.75f,
+        StrideKey.Back=>MathF.PI, _=>0
+    };
+    internal static StrideKey SideButtons(bool left,bool right)=>left
+        ?right?StrideKey.SideBoth:StrideKey.Left
+        :right?StrideKey.Right:StrideKey.None;
+
+    internal static ObservedStride Resolve(bool forward,bool back,StrideKey side,bool jump,bool automatic)
+    {
+        if(side.SideKey() && forward!=back && !automatic)
+        {
+            bool left=side==StrideKey.Left;
+            var diagonal=forward?(left?StrideKey.ForwardLeft:StrideKey.ForwardRight)
+                :(left?StrideKey.BackLeft:StrideKey.BackRight);
+            return new(diagonal,jump);
+        }
+        if(side!=StrideKey.None)
+            return new(forward || back || automatic?StrideKey.Lateral:side,jump,automatic);
+        if(automatic)return new(StrideKey.None,jump,true);
+        return new(forward?back?StrideKey.Both:StrideKey.Forward:back?StrideKey.Back:StrideKey.None,jump);
+    }
+}
+
 // Automatic travel is a visual forward intent, never a manual edge.
 // The drive never sees a synthetic W, even on the tick which toggled it.
 internal readonly record struct ObservedStride(StrideKey Physical,bool Jump,bool AutoRun=false)
@@ -57,11 +98,12 @@ internal readonly record struct Settings(bool Transitions,bool Turns,bool Camera
 internal readonly record struct FrameInput(float Dt,Vector2 Position,float Height,float Scale,
     float Facing,float RigYaw,float View,Playback Binding,StrideKey Input,bool Eligible=true,Footfall Travel=default,JumpSignal Jump=default,bool AutoRun=false)
 {
+    internal bool LateralInput=>Input==StrideKey.Lateral || Input.Diagonal() && Binding.Strafe!=0;
     internal bool Valid=>Eligible && !(AutoRun && Travel.Active) && Jump.Valid && (!Jump.Known || !Travel.Active && !Binding.Paw) && Dt is >=.00035f and <=.095f &&
         Scale is >.40f and <2.5f && float.IsFinite(Position.LengthSquared()+Height+Facing+RigYaw) &&
         (!Travel.Active || (Travel.Mode is >=Roll.Release and <=Roll.Arc && Travel.Gait is Gait.Walk or Gait.Sprint && Travel.Gain is >=0 and <=1 &&
           Travel.Elapsed is >=0 and <1.5f && float.IsFinite(Travel.Metres+Travel.Scheduled+Travel.Prior+Travel.Peak+Travel.Asked+Travel.Granted+Travel.Native+Travel.Slope))) &&
-        Input is >=StrideKey.None and <=StrideKey.Other && (!Binding.PawLoop || Binding.Paw) &&
+        Input is >=StrideKey.None and <=StrideKey.BackRight && (!Binding.PawLoop || Binding.Paw) &&
         Binding.Strafe is >=-1 and <=1 && Binding.SidePhase is >=0 and <=1 &&
         (Binding.Strafe==0 || !Binding.Paw && Binding.Gait!=Gait.Idle) &&
         Binding.Gait<=Gait.Sprint && Binding.Phase is >=0 and <=1 &&

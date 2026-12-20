@@ -8,7 +8,7 @@ namespace Kinesis;
 internal readonly record struct Trajectory(Vector2 Delta,float Speed,float Smoothed,float Heading,
     float Forecast,float TurnRate,float Slope,float Acceleration,float MovingFor,float StillFor,
     float Sweep,float PreviousRig,float Approach,float CameraDelta,bool CameraAligned,
-    StrideKey PriorKey,Gait ApproachGait,bool Reverse,bool Began,bool Released,float StandArc)
+    StrideKey PriorKey,Gait ApproachGait,bool Reverse,bool Began,bool Released,float StandArc,Gait SideGait=Gait.Idle,bool Cross=false)
 {
     internal bool Moving=>Speed>.14f;
     internal float Distance=>Delta.Length();
@@ -24,21 +24,21 @@ internal readonly record struct Trajectory(Vector2 Delta,float Speed,float Smoot
 internal sealed class IntentTracker
 {
     private readonly CourseGesture gesture=new();
+    private SideApproach side;
     private FrameInput last;
     private Vector2 lastDelta;
     private bool valid,combined;
     private float run,rest,filtered,slope,bend,acceleration,lastCourse,priorSpeed;
     private StrideKey stride;
-    private float approach,grace,referenceView,stillYaw,standAge;
+    private float approach,grace,referenceView,stillYaw,standAge,alignTime;
     private bool hasView;
     private Gait gait;
-    private static bool Key(StrideKey k)=>k is StrideKey.Forward or StrideKey.Back;
     private static bool PivotGait(Gait g)=>g is Gait.Walk or Gait.Run or Gait.Sprint;
     internal void Clear()
     {
         valid=combined=hasView=false;stride=StrideKey.None;
-        last=default;lastDelta=default;gait=Gait.Idle;
-        run=rest=filtered=slope=bend=acceleration=priorSpeed=grace=standAge=0;
+        last=default;lastDelta=default;side=default;gait=Gait.Idle;
+        run=rest=filtered=slope=bend=acceleration=priorSpeed=grace=standAge=alignTime=0;
         gesture.Reset();
     }
 
@@ -75,17 +75,22 @@ internal sealed class IntentTracker
         bool moving=raw>.14f;
         float direction=moving?Bearing(d):lastCourse;
         var mode=f.Binding.Gait;
-        bool lateral=f.Input==StrideKey.Lateral || f.Binding.Strafe!=0;
-        if(lateral){grace=0;hasView=false;}
-        bool single=!lateral && Key(f.Input);
-        bool prior=Key(stride) && grace>0 && PivotGait(gait);
+        var sideGait=side.Observe(f,state,direction,raw,out var sideKey,out var sideReverse,out float incoming);
+        bool cross=sideReverse!=Gait.Idle;
+        bool lateral=f.Input==StrideKey.Lateral || f.Input.Diagonal() || f.Binding.Strafe!=0 || sideGait!=Gait.Idle || cross;
+        // A pure A or D with a forward binding is a directional stride.
+        // Dropping one axis of a diagonal must never reverse the other.
+        if(lateral || f.Input.Chord() && f.Input!=stride.Pair() ||
+           f.Input.Single() && stride.SideKey()!=f.Input.SideKey()){grace=0;hasView=false;}
+        bool single=!lateral && f.Input.Single();
+        bool prior=stride.Single() && grace>0 && PivotGait(gait);
         var oldKey=prior?stride:StrideKey.None;
         var oldGait=prior?gait:Gait.Idle;
         float oldHeading=prior?approach:lastCourse;
-        bool reverse=single && prior && f.Input!=stride && (mode==gait || mode==Gait.Idle) &&
+        bool reverse=single && prior && TurnEnvelope.Opposite(stride,f.Input) && (mode==gait || mode==Gait.Idle) &&
                      !f.Binding.Paw && (!f.Binding.NativeLead || gait==Gait.Run);
-        bool released=f.Input==StrideKey.None && (Key(last.Input) || last.Input==StrideKey.Both);
-        bool press=single && !Key(last.Input);
+        bool released=f.Input==StrideKey.None && (last.Input.Single() || last.Input.Chord());
+        bool press=single && !last.Input.Single();
         bool view=hasView && prior && float.IsFinite(f.View);
         float cameraDelta=view?Wrap(f.View-referenceView):0;
         float change=moving && rest<=.038f?Wrap(direction-lastCourse):0;
@@ -98,10 +103,18 @@ internal sealed class IntentTracker
         float grade=!arc && length>.001f?(f.Height-last.Height)/length:0;
         slope+=(Math.Abs(grade)<1.05f?Math.Clamp(grade*2.4f,-1,1)-slope:-slope)*Damp(dt,.135f);
         float predicted=Wrap(direction+Math.Clamp(.072f*bend,-.57f,.57f));
+        // The new key can precede its displacement sample. Do not save
+        // the outgoing travel vector as the start of a camera gesture
+        // under the new key. This grace never delays the physical input.
+        float viewCourse=float.IsFinite(f.View)?Wrap(f.View+f.Input.ViewOffset()):float.NaN;
+        if(single && state.Moving && f.Input!=last.Input && !reverse)alignTime=.080f;
+        if(!single || reverse || moving && float.IsFinite(viewCourse) &&
+            Math.Abs(Wrap(direction-viewCourse))<.24f)alignTime=0;
         float sweep=gesture.Sample(dt,f.Input,mode,direction,
-            !arc && !lateral && opt.Transitions && opt.Turns && opt.CameraTurns && !f.Binding.NativeLead && !f.Binding.Paw &&
+            alignTime<=0 && !arc && !lateral && opt.Transitions && opt.Turns && opt.CameraTurns && !f.Binding.NativeLead && !f.Binding.Paw &&
             raw>(mode==Gait.Sprint?1.4f:.68f) && !reverse,state.Turning,
-            float.IsFinite(f.View)?Wrap(f.View+(f.Input==StrideKey.Back?MathF.PI:0)):float.NaN);
+            viewCourse);
+        alignTime=Math.Max(0,alignTime-dt);
         float turn=0;
         if(!moving && rest>.120f && !f.Binding.Paw && mode==Gait.Idle && !state.Turning)
         {
@@ -118,9 +131,10 @@ internal sealed class IntentTracker
         run=moving?Math.Min(20,run+dt):0;
         rest=moving?0:Math.Min(90,rest+dt);
         result=new(d,raw,filtered,direction,predicted,bend,slope,acceleration,run,rest,
-            sweep,last.RigYaw,oldHeading,cameraDelta,view,oldKey,oldGait,reverse,press,released,turn);
+            sweep,last.RigYaw,cross?incoming:oldHeading,cameraDelta,view,cross?sideKey:oldKey,
+            cross?sideReverse:oldGait,cross || reverse,press,released,turn,sideGait,cross);
 
-        // Retain a real approach through the native W+S pause. Never
+        // Retain a real approach through a native W+S or A+D pause. Never
         // manufacture a reversal from a key held stationary against a wall.
         grace=Math.Max(0,grace-dt);
         if((mode==Gait.Run && gait!=Gait.Run)||f.Binding.Paw){grace=0;hasView=false;}
@@ -137,7 +151,7 @@ internal sealed class IntentTracker
         {
             gait=mode;stride=f.Input;approach=direction;grace=mode==Gait.Run?.202f:.295f;
             hasView=float.IsFinite(f.View) &&
-                Math.Abs(Wrap(direction-f.View-(f.Input==StrideKey.Back?MathF.PI:0)))<.40f;
+                Math.Abs(Wrap(direction-f.View-f.Input.ViewOffset()))<.40f;
             if(hasView)referenceView=f.View;
         }
         if(f.Input==StrideKey.None)grace=Math.Min(grace,.186f);

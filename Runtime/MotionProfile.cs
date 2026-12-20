@@ -132,12 +132,12 @@ internal sealed class SourceMixer(SideWalk steps)
     private Clip? side;
     private SideEntry entry;
     internal void Clear(){sideTime.Reset();lateral=cycle=rate=0;side=null;entry=default;}
-    internal PoseTree Bind(MotionProfile pack,in PoseTree tree,StateKey key,in FrameInput f,in PlantHint foot,bool adaptive,bool straight)
+    internal PoseTree Bind(MotionProfile pack,in PoseTree tree,StateKey key,in FrameInput f,in PlantHint foot,bool adaptive,bool straight,float rejoin)
     {
         // Strafe poses are read from the current animation callback. There
         // is no replay of stale native samples or assumption about PAP order.
         float axis=f.Binding.Strafe;
-        float target=key.Node==Node.Stride?Unit(Math.Abs(axis)):0;
+        float target=Unit(Math.Abs(axis))*(key.Node==Node.Stride?1:rejoin);
         if(pack.StockOnly)target=0;
         if(target>0)
         {

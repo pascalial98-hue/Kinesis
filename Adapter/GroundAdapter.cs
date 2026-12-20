@@ -163,7 +163,7 @@ public sealed unsafe partial class Plugin
             if(controller==0 || side==null || ahead==null || turn==null || *turn!=0 ||
                actor==null || frame==null || frame->WindowInactive || ui==null ||
                (inputOwner!=0 && controller!=inputOwner) || !acceptsInput!(controller) ||
-               !acceptsMovement!(controller) || InputManager.IsAutoRunning() || Jump(ui) || Lateral(ui))
+               !acceptsMovement!(controller) || InputManager.IsAutoRunning() || Jump(ui))
             {DropGround();return;}
             inputOwner=controller;
             var tick=new GroundTick(frame->FrameCounter,Seconds(),frame->RealFrameDeltaTime,

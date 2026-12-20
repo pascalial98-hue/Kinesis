@@ -24,7 +24,7 @@ internal sealed class CourseGesture
     }
     internal float Sample(float dt,StrideKey input,Gait mode,float heading,bool moving,bool playing,float viewCourse)
     {
-        if(input is not (StrideKey.Forward or StrideKey.Back) || mode is not (Gait.Walk or Gait.Run or Gait.Sprint) ||
+        if(!input.Single() || mode is not (Gait.Walk or Gait.Run or Gait.Sprint) ||
             !moving || !(dt is >0 and <.096f) || !float.IsFinite(heading))
         { Reset();return 0; }
         if(key!=input || gait!=mode)

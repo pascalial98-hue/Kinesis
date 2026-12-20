@@ -20,7 +20,7 @@ internal struct SprintOnset
         bool ready=rest>=.135f;
         rest=f.State.Node==Node.Idle && !f.Motion.Moving?Math.Min(.2f,rest+f.Input.Dt):0;
         if(f.State.Node!=Node.Dash || f.Cause!=Change.Accelerate || f.State.Gait!=Gait.Sprint ||
-           f.Input.Binding.Gait!=Gait.Sprint || f.Input.Input is not (StrideKey.Forward or StrideKey.Back) ||
+           f.Input.Binding.Gait!=Gait.Sprint || !f.Input.Input.Single() ||
            !f.Motion.Moving || MathF.Cos(f.Input.Facing-f.Motion.Heading)<.98f)
         {key=StrideKey.None;return;}
         if(ready && f.Age==0)

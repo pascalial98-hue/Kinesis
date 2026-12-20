@@ -10,10 +10,12 @@ internal sealed class AnimationGraph(MotionBank bank)
     private readonly StrideClock stride=new();
     private readonly JumpPath jump=new(bank.Jumps);
     private readonly BodyWarp warp=new();
+    private DirectionalFacing facing;
     internal readonly PhaseSearch Search=new(bank);
     private const float MinBrakeTravel=.084f;
     private bool lateralLast,sideApproach,adaptive;
     private int lateralSign;
+    private StrideKey sidePivot,turnKey;
     private float torsoLean;
     private readonly MotionCursor cursor=new();
     private readonly SourceMixer sources=new(bank.SideSteps);
@@ -44,8 +46,8 @@ internal sealed class AnimationGraph(MotionBank bank)
 
     internal void Clear()
     {
-        jump.Clear();cycle=0;performanceTime=0;
-        lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
+        jump.Clear();facing=default;cycle=0;performanceTime=0;
+        turnKey=sidePivot=StrideKey.None;lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
         lead=brakingFrom=0;
         age=clock=stationary=movingFor=observedSpeed=0;preview=Gait.Idle;
@@ -88,7 +90,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         // The outgoing binding can disappear before motion reaches zero.
         // Only actual forward travel qualifies for a forward stop. Keep
         // the last approach through the idle / strafe crossfade.
-        bool side=f.Input==StrideKey.Lateral || Math.Abs(f.Binding.Strafe)>.58f ||
+        bool side=f.LateralInput || m.SideGait!=Gait.Idle || Math.Abs(f.Binding.Strafe)>.58f ||
             f.Binding.Strafe!=0 && f.Input==StrideKey.None && m.Moving &&
             MathF.Cos(m.Heading-f.Facing)<.6f;
         if(side && (m.Moving || key.Moving))
@@ -172,10 +174,10 @@ internal sealed class AnimationGraph(MotionBank bank)
         var gait=key.Moving?key.Gait:Gait.Idle;
         var plan=MotionPlan.Predict(m,f,warp.Entry);
         bool wasLateral=lateralLast;
-        lateralLast=f.Input==StrideKey.Lateral || Math.Abs(f.Binding.Strafe)>.58f;
+        lateralLast=f.LateralInput || Math.Abs(f.Binding.Strafe)>.58f;
         if(Math.Abs(f.Binding.Strafe)>.42f)lateralSign=Math.Sign(f.Binding.Strafe);
         else if(!lateralLast)lateralSign=0;
-        bool lateral=f.Input==StrideKey.Lateral || Math.Abs(f.Binding.Strafe)>.02f;
+        bool lateral=f.LateralInput || Math.Abs(f.Binding.Strafe)>.02f;
         if(key.Node==Node.Stride && !profile.FromLive(key) && next.Requested &&
            next.Cause is Change.Resume or Change.Shift or Change.Recover)
         {
@@ -205,8 +207,9 @@ internal sealed class AnimationGraph(MotionBank bank)
             }
         }
         float sampleRate=key.Node==Node.Pivot && key.Gait==Gait.Sprint && key.Mode==PivotMode.Keys && sampleClock<=0?0:sourceRate;
+        var steering=facing.Advance(key,f,m,warp.Visible,opt.Transitions && profile==MotionProfile.Authored);
         var pose=tree.Evaluate(key,action,sampleClock,age,sampleRate,phase,stride.Rate,
-            m,f,opt,join,earlyJoin,depth,entryGain,externalPaw);
+            m,f,opt,join,earlyJoin,depth,entryGain,externalPaw,steering);
         if(lead>0 && brakeLead!=null && age<lead+.072f)
         {
             // Match the old loaded foot through a short stop-to-turn
@@ -218,16 +221,21 @@ internal sealed class AnimationGraph(MotionBank bank)
         }
         bool straight=f.Input==StrideKey.Forward || f.Input is StrideKey.None or StrideKey.Other &&
             !f.Travel.Active && m.Moving && MathF.Cos(m.Heading-f.RigYaw)>.88f;
-        pose=sources.Bind(profile,pose,key,f,foot,adaptive,straight) with { Root=root };
-        var placement=warp.Evaluate(key,m,f,opt,root,age,depth,pose.Basis.Stretch,metered,lead);
+        // Only a real move_b approach needs a hand-back to a lateral loop.
+        // A/D with a facing binding goes through the very same path as W/S.
+        float rejoin=sidePivot.SideKey()?Unit((sampleClock/(length-lead)-.61f)/.34f):0;
+        pose=sources.Bind(profile,pose,key,f,foot,adaptive,straight,rejoin) with { Root=root };
+        var placement=warp.Evaluate(key,m,f,opt,root,age,depth,pose.Basis.Stretch,metered,lead,rejoin,steering);
         if(pose.Sources.Live==1)placement=placement with {Heading=f.RigYaw,Authority=0,WeightShift=default,Stride=1};
-        float aim=key.Node==Node.Stride && !lateral?plan.Bend*Ease(m.Smoothed/4.8f):0;
+        float aim=0;
+        if(key.Node==Node.Stride && !lateral)
+            aim=steering.Active ? .78f*steering.Bank : plan.Bend*Ease(m.Smoothed/4.8f);
         // The profile gain controls the anticipatory spine contribution.
         // The direction clips already contain their own weight transfer.
         torsoLean+=Damp(dt,.094f)*(aim*.205f*profile.Lean-torsoLean);
         if(aim==0 && Math.Abs(torsoLean)<.00001f)torsoLean=0;
         if(key.Node==Node.Stride)
-            placement=placement with {Lean=torsoLean,Look=placement.Look+.10f*aim*profile.Lean};
+            placement=placement with {Lean=torsoLean,Look=placement.Look+(steering.Active?0:.10f*aim*profile.Lean)};
         else if(key.Group==Branch.Travelling)placement=placement with {Lean=torsoLean};
         return new(key,reason,age,pose,placement,f,m,curve,depth,opt.Secondary,plan,profile.Inertia,warp.SweepDelay,
             adaptive,inertia,cycle);
@@ -240,20 +248,40 @@ internal sealed class AnimationGraph(MotionBank bank)
     {
         var p=f.Binding;
         var g=p.Gait;
-        bool held=f.Input is StrideKey.Forward or StrideKey.Back;
+        bool held=f.Input.Direction();
         bool turns=opt.Transitions && opt.Turns;
         bool coast=f.Travel.Stop && f.Input==StrideKey.None && opt.Transitions;
         bool observed=m.Moving && g!=Gait.Idle && !p.Paw && !coast;
         bool stopping=key.Moving && !m.Moving &&
             (f.Input==StrideKey.None && m.StillFor>=.029f ||
-             f.Input==StrideKey.Both && m.StillFor>=.22f ||
+             f.Input.Chord() && m.StillFor>=.22f ||
              held && m.StillFor>=.20f && (!key.Turning || age>=.45f));
+        // A side binding is normally dominant for A/D. During a committed
+        // reversal its loop must not replace the pivot on the next sample.
+        // Keep the same action even when move_b reports Run during Sprint.
+        if(sidePivot.SideKey())
+        {
+            bool heldSide=f.Input==sidePivot && !f.AutoRun && !p.Paw;
+            bool compatible=g==Gait.Idle || SideApproach.Compatible(key.Gait,g);
+            bool stalled=!m.Moving && m.StillFor>=.18f && !f.Travel.Pivot;
+            if(heldSide && compatible && turns && !stalled && clock<length)return default;
+            if(p.Paw)return Performance(p);
+            if(g==Gait.Idle || stalled || f.Input==StrideKey.None && !m.Moving)
+                return new(Node.Idle,Gait.Idle,Change.LateralStop);
+            return new(Node.Stride,g,heldSide && clock>=length?Change.Finish:
+                f.Input.SideKey() || f.LateralInput?Change.Lateral:Change.Resume);
+        }
+        if(turns && m.Cross && (key.Moving || key.Node==Node.Idle && age<.20f))
+            return new(Node.Pivot,m.ApproachGait,Change.Reverse,PivotMode.Keys,MathF.PI,
+                Wrap(m.Approach-m.PreviousRig)>0?Side.Right:Side.Left);
+        if(turnKey.Single() && held && (f.Input.Diagonal() || turnKey.SideKey()!=f.Input.SideKey()) && !p.Paw)
+            return g==Gait.Idle?new(Node.Idle,Gait.Idle,Change.Settle):new(Node.Stride,g,Change.Resume);
         // Once stopped, a fading A/D loop must not re-enter Stride.
         // Let the ordinary pose inertializer join the last lateral pose
         // to idle or to the current external 03 sample.
         // The live run slot may already be idle on the first still frame.
         // Cut before sampling that slot, including the last coasting callback.
-        if(sideApproach && key.Node==Node.Stride && f.Input==StrideKey.None &&
+        if(sideApproach && key.Node==Node.Stride && f.Input is StrideKey.None or StrideKey.SideBoth &&
            (!m.Moving || g==Gait.Idle && !p.Paw))
             return p.Paw?Performance(p):new(Node.Idle,Gait.Idle,Change.LateralStop);
         // Rejoin at the first forward-dominant sample. There is still time
@@ -261,7 +289,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         if(lateralLast && held && observed && Math.Abs(p.Strafe)<=.58f &&
            key.Node==Node.Stride && key.Gait==g && !(opt.Profile??MotionProfile.Authored).FromLive(key))
             return new(Node.Stride,g,Change.Resume);
-        if(!p.Paw && g!=Gait.Idle && (f.Input==StrideKey.Lateral || p.Strafe!=0 && (m.Moving || held || key.Moving)))
+        if(!p.Paw && g!=Gait.Idle && (f.LateralInput || p.Strafe!=0 && (m.Moving || held || key.Moving)))
             return key.Node!=Node.Stride || key.Gait!=g || p.Strafe*lateralSign<-.42f
                 ?new(Node.Stride,g,Change.Lateral):default;
         if(key.Node==Node.Off)
@@ -283,7 +311,7 @@ internal sealed class AnimationGraph(MotionBank bank)
             return new(Node.Pivot,m.ApproachGait,Change.Reverse,PivotMode.Keys,MathF.PI);
         if(turns && opt.CameraTurns && !key.Turning && key.Moving && observed && m.Sweep!=0)
             return new(Node.Pivot,g,Change.Sweep,PivotMode.Curve,m.Sweep);
-        if(stopping || key.Moving && p.Paw && !m.Moving && !held && f.Input!=StrideKey.Both)
+        if(stopping || key.Moving && p.Paw && !m.Moving && !held && !f.Input.Chord())
         {
             if(opt.Transitions && movingFor>=(key.Turning?.036f:MinBrakeTravel))
                 return new(Node.Brake,key.Gait,Change.Release);
@@ -377,6 +405,9 @@ internal sealed class AnimationGraph(MotionBank bank)
             brakeLead=carry?action:bank.Pair(Gait.Sprint,Gait.Idle,side);
             brakingFrom=carry?clock:0;
         }
+        turnKey=next.Mode==PivotMode.Keys?f.Input:StrideKey.None;
+        sidePivot=m.Cross?turnKey:StrideKey.None;
+        if(sidePivot.SideKey())sources.Clear();
         key=new(next.Node,next.Gait,next.Mode,side,++sequence);
         Transitions++;reason=next.Cause;
         age=clock=0;earlyJoin=-1;sourceRate=1;metered=fullTurn=false;
@@ -404,7 +435,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         {
             // Drop every ground latch here, including an interrupted
             // motion-warp, A/D sample and retained dash. One pose graph.
-            stride.Clear();warp.Clear();tree.Clear();sources.Clear();cursor.Clear();
+            stride.Clear();warp.Clear();facing=default;tree.Clear();sources.Clear();cursor.Clear();
             length=float.PositiveInfinity;return;
         }
         if(next.Cause==Change.Recover)join=key.Node==Node.Idle?.205f:.164f;

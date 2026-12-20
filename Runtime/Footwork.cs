@@ -73,7 +73,8 @@ internal readonly record struct TurnEnvelope(Gait Gait,bool Full)
         return Math.Clamp((Outgoing(t+half)-Outgoing(t-half))/(2*half*Speed),0,1);
     }
     internal static bool Opposite(StrideKey old,StrideKey next)=>
-        (old==StrideKey.Forward && next==StrideKey.Back) || (old==StrideKey.Back && next==StrideKey.Forward);
+        (old==StrideKey.Forward && next==StrideKey.Back) || (old==StrideKey.Back && next==StrideKey.Forward) ||
+        (old==StrideKey.Left && next==StrideKey.Right) || (old==StrideKey.Right && next==StrideKey.Left);
     internal float ArcShare(float seconds,float blend)
     {
         if(seconds<0 || seconds>=ArcEnd)return 1;

@@ -28,7 +28,7 @@ internal sealed class AnimationGraph(MotionBank bank)
     private float brakingFrom,lead;
     private TurnClip? pivot;
     private float age,sourceRate,clock,length,join,stationary,movingFor,earlyJoin,curve,depth;
-    private bool skipJump,demo,externalPaw,metered,fullTurn;
+    private bool skipJump,demo,externalPaw,metered,fullTurn,shortStop;
     private float entryGain,observedSpeed;
     private Gait preview;
     private Side previewSide;
@@ -51,7 +51,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
         lead=brakingFrom=0;
         age=clock=stationary=movingFor=observedSpeed=0;preview=Gait.Idle;
-        metered=fullTurn=demo=skipJump=externalPaw=false;
+        metered=fullTurn=demo=skipJump=externalPaw=shortStop=false;
     }
 
     internal AnimationFrame Tick(in FrameInput f,Settings opt,PlantHint foot)
@@ -93,7 +93,12 @@ internal sealed class AnimationGraph(MotionBank bank)
         bool side=f.LateralInput || m.SideGait!=Gait.Idle || Math.Abs(f.Binding.Strafe)>.58f ||
             f.Binding.Strafe!=0 && f.Input==StrideKey.None && m.Moving &&
             MathF.Cos(m.Heading-f.Facing)<.6f;
-        if(side && (m.Moving || key.Moving))
+        // During a brake, count only uninterrupted *new* travel. The last
+        // retained step can arrive after the ground callback has ended.
+        // It must not count as the approach for a subsequent restart.
+        if(key.Node==Node.Brake && (f.Travel.Stop || !m.Moving || f.Binding.Gait==Gait.Idle))
+            movingFor=0;
+        else if(side && (m.Moving || key.Moving))
         {
             sideApproach=true;
             movingFor=0;
@@ -252,6 +257,12 @@ internal sealed class AnimationGraph(MotionBank bank)
         bool turns=opt.Transitions && opt.Turns;
         bool coast=f.Travel.Stop && f.Input==StrideKey.None && opt.Transitions;
         bool observed=m.Moving && g!=Gait.Idle && !p.Paw && !coast;
+        // A late displacement with an outgoing loop isn't a fresh stride.
+        // Require a confirmed approach *before* this sample only when
+        // no direction was requested. Keys and auto-run win immediately.
+        if(observed && key.Node==Node.Brake && !demo && f.Input==StrideKey.None && !f.AutoRun &&
+           p.Strafe==0 && movingFor-f.Dt<MinBrakeTravel)
+            observed=false;
         bool stopping=key.Moving && !m.Moving &&
             (f.Input==StrideKey.None && m.StillFor>=.029f ||
              f.Input.Chord() && m.StillFor>=.22f ||
@@ -338,10 +349,11 @@ internal sealed class AnimationGraph(MotionBank bank)
         }
         if(observed)
         {
-            // An interrupted brake or short stand rejoins gait through
-            // the shared inertializer. It never queues an extra dash.
+            // Only a brief break in locomotion should rejoin the loop.
+            // A key often dismisses the show one frame before the game
+            // supplies a moving binding. That idle frame is still rest.
             if(!opt.Transitions || key.Node==Node.Brake && age<.54f ||
-               key.Node==Node.Idle && age<.08f && reason!=Change.Acquire)
+               key.Node==Node.Idle && age<.08f && shortStop)
                 return new(Node.Stride,g,Change.Resume);
             float delta=Wrap(m.Heading-(key.Node==Node.TurnStand?warp.Visible:m.PreviousRig));
             if(turns && g is Gait.Walk or Gait.Sprint && Math.Abs(delta)>2.48f)
@@ -409,6 +421,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         sidePivot=m.Cross?turnKey:StrideKey.None;
         if(sidePivot.SideKey())sources.Clear();
         key=new(next.Node,next.Gait,next.Mode,side,++sequence);
+        shortStop=key.Node==Node.Idle && (before.Moving || before.Turning || before.Group==Branch.Jump);
         Transitions++;reason=next.Cause;
         age=clock=0;earlyJoin=-1;sourceRate=1;metered=fullTurn=false;
         action=null;pivot=null;depth=1;curve=0;entryGain=1;

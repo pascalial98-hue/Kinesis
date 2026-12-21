@@ -44,7 +44,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private string state="等待登录";
     private AnimationFrame current;
     private Vector2 previous;
-    private int diagnosticBudget=80;
+    private double diagnosticBudget=80;
 
     public Plugin(IDalamudPluginInterface pi, IFramework framework, IObjectTable objects, ICondition condition, IDataManager data,
         IClientState client, ICommandManager commands, IPluginLog log, IGameInteropProvider interop, ISigScanner scanner, IGameConfig gameConfig, IGameGui gui, ITextureProvider textures)
@@ -128,6 +128,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             if(Environment.TickCount64>=nextCheck)
             {
                 nextCheck=Environment.TickCount64+1000;
+                // Allow up to 24 more transition records per minute during long takes.
+                diagnosticBudget=Math.Min(80,diagnosticBudget+.4);
                 other=pi.InstalledPlugins.Any(p=>p.IsLoaded && p.InternalName=="SweetPieMotion");
             }
             if(other){Release("请先停用旧版动作控制器",true);return;}
@@ -187,10 +189,11 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             var frame=graph.Tick(inputFrame,config.Options(),visual.Support);
             if(!frame.Active)
             {DropGround();current=default;visual.Clear();StopShow();state="采样";return;}
-            if(frame.State.Serial!=current.State.Serial && diagnosticBudget>0)
+            if(frame.State.Serial!=current.State.Serial && diagnosticBudget>=1)
             {
                 diagnosticBudget--;
-                log.Information($"Kinesis graph {current.State.Node} > {frame.State.Node}, {frame.Cause}, {frame.State.Mode}, {frame.State.Gait}, {frame.State.Side}, blend {1000*frame.Tree.JoinSeconds:F0} ms.");
+                log.Information($"Kinesis graph {current.State.Node} > {frame.State.Node}, {frame.Cause}, {frame.State.Mode}, {frame.State.Gait}, {frame.State.Side}, blend {1000*frame.Tree.JoinSeconds:F0} ms. " +
+                    $"Previous={1000*(current.Age+dt):F0} ms, binding={binding.Gait}, moving={frame.Motion.Moving}, directed={input.Direction()}, travel={inputFrame.Travel.Mode}.");
             }
             current=frame;
             state=Label(frame);

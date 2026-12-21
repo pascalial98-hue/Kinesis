@@ -3,7 +3,7 @@
     "Author": "pascalial98-hue",
     "Name": "Kinesis · 律动",
     "InternalName": "Kinesis",
-    "AssemblyVersion": "0.2.3.0",
+    "AssemblyVersion": "0.2.4.0",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
@@ -19,7 +19,7 @@
       "小刻",
       "Kelubi"
     ],
-    "Changelog": "0.2.3.0 · 步行、慢跑和疾跑支持左右反按折返。连续切换八个方向时，角色会平滑转向并自然侧倾，普通换向的移动方向即时生效。修正按键与位移错开一帧时可能误触发的镜头折返。",
+    "Changelog": "0.2.4.0 · 修复退出抬爪待机时偶尔跳过疾跑前冲、慢跑或步行起步的问题。松键后零星的残余位移不再打断收步。重新按方向键、折返或跳跃仍可立即打断。",
     "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/kelubi.png",
@@ -31,13 +31,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "AcceptsFeedback": false,
-    "TestingAssemblyVersion": "0.2.3.0",
+    "TestingAssemblyVersion": "0.2.4.0",
     "TestingDalamudApiLevel": 15,
-    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.3.0/Kinesis.zip",
-    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.3.0/Kinesis.zip",
-    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.3.0/Kinesis.zip",
+    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.4.0/Kinesis.zip",
+    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.4.0/Kinesis.zip",
+    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.2.4.0/Kinesis.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1797777464
+    "LastUpdate": 1797858283
   }
 ]

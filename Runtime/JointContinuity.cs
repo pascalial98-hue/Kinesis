@@ -62,7 +62,7 @@ internal static class JointContinuity
             64 or 65 or >=70 and <100=>1.24f+.24f*amount,
             _=>b.Part switch
             {
-                Part.Hair=>1.33f+.26f*amount, Part.Ears=>1.16f+.15f*amount,
+                Part.Ears=>1.16f+.15f*amount,
                 Part.Tail=>1.41f+.33f*amount, _=>1.04f
             }
         };

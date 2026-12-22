@@ -109,24 +109,26 @@ internal sealed class PoseTransition(MotionBank bank)
         for(int j=0;j<delta.Length;j++)
         {
             var b=bank.Joints[j];
+            // A host channel never receives a residual or extends a body handoff.
+            if(b.NativePhysics)continue;
             var from=ready?last[j]:live[j];var dst=target[j];
-            bool secondary=b.Part is Part.Ears or Part.Tail or Part.Hair;
-            float span=weight*(b.Part switch{Part.Leg=>1.015f,Part.Ears=>1.12f,Part.Tail=>1.31f,Part.Hair=>1.23f,_=>1});
+            bool secondary=b.Part is Part.Ears or Part.Tail;
+            float span=weight*(b.Part switch{Part.Leg=>1.015f,Part.Ears=>1.12f,Part.Tail=>1.31f,_=>1});
             if(b.Index==1)span=weight;
             if(landing)
             {
-                // Let the pelvis turn first. Hands, hair and tail finish
+                // Let the pelvis turn first. Hands and tail finish
                 // after the footfall. Limit a fast phase's extrapolation.
                 span=weight*(b.Part switch
                 {
                     Part.Leg=>.96f,Part.Core=>1.07f,Part.Ears=>1.10f,
-                    Part.Hair=>1.19f,_=>1.32f
+                    _=>1.32f
                 });
             }
             float max=b.Part==Part.Leg?14f:secondary?10f:14f;
             var incoming=Log(next[j].Rotation*Quaternion.Conjugate(dst.Rotation))/Ahead;
             var outgoing=velocity?Log(from.Rotation*Quaternion.Conjugate(older[j].Rotation))/interval:default;
-            var v=velocity && b.Index is 1 or 63?(from.Offset-older[j].Offset)/interval:default;
+            var v=velocity && b.Index==1?(from.Offset-older[j].Offset)/interval:default;
             float load=0;
             // A turn's first planted step already has a measured trajectory.
             // Keep its fitted lower chain while allowing the torso to carry.
@@ -137,7 +139,7 @@ internal sealed class PoseTransition(MotionBank bank)
                 {
                     var priorSpin=Log(older[j].Rotation*Quaternion.Conjugate(earlier[j].Rotation))/priorInterval;
                     outgoing=JointContinuity.Slope(outgoing,priorSpin,interval,priorInterval);
-                    if(b.Index is 1 or 63)
+                    if(b.Index==1)
                         v=JointContinuity.Slope(v,(older[j].Offset-earlier[j].Offset)/priorInterval,interval,priorInterval);
                 }
                 load=JointContinuity.Load(b.Index,prior);
@@ -150,7 +152,7 @@ internal sealed class PoseTransition(MotionBank bank)
                 if(abortLaunch && b.Part==Part.Leg)dt*=.30f;
                 float limit=b.Part!=Part.Leg?.255f:hop?.006f:turn?.055f:.103f;
                 from.Rotation=Quaternion.Normalize(Exp(Limit(outgoing*dt,limit))*from.Rotation);
-                if(b.Index is 1 or 63)from.Offset+=Limit(v*dt,b.Index==1?.017f:.006f);
+                if(b.Index==1)from.Offset+=Limit(v*dt,.017f);
             }
             var arc=Quaternion.Normalize(from.Rotation*Quaternion.Conjugate(dst.Rotation));
             var r=Log(arc);
@@ -161,10 +163,10 @@ internal sealed class PoseTransition(MotionBank bank)
             if(adapt && b.Part==Part.Leg && frame.State.Node==Node.Stride &&
                frame.Cause is Change.Shift or Change.Resume && frame.Tree.Sources.Lateral<.01f)
                 span=weight*(frame.Cause==Change.Shift?.86f-.08f*load:.92f-.065f*load);
-            if(b.Index is 1 or 63)
+            if(b.Index==1)
             {
                 move=from.Offset-dst.Offset;
-                drift=Limit(v-(next[j].Offset-dst.Offset)/Ahead,b.Index==1?2.2f:.55f);
+                drift=Limit(v-(next[j].Offset-dst.Offset)/Ahead,2.2f);
             }
             if(landing)
             {
@@ -247,7 +249,7 @@ internal sealed class PoseTransition(MotionBank bank)
                     var from=forecastStart[j];
                     float advance=.044f*(1-MathF.Exp(-elapsed/.044f));
                     from.Rotation=Quaternion.Normalize(Exp(d.Angular*advance)*from.Rotation);
-                    if(bank.Joints[j].Index is 1 or 63)from.Offset+=advance*d.Linear;
+                    if(bank.Joints[j].Index==1)from.Offset+=advance*d.Linear;
                     else from.Offset=pose[j].Offset;
                     pose[j]=BonePose.Mix(from,pose[j],Ease(u));
                     continue;
@@ -264,7 +266,7 @@ internal sealed class PoseTransition(MotionBank bank)
                     var error=ContinuousLog(from.Rotation*Quaternion.Conjugate(pose[j].Rotation),d.Rotation);
                     delta[j]=d with{Rotation=error};
                     pose[j].Rotation=Quaternion.Normalize(Exp(fade*error)*pose[j].Rotation);
-                    if(bank.Joints[j].Index is 1 or 63)
+                    if(bank.Joints[j].Index==1)
                         pose[j].Offset=Vector3.Lerp(pose[j].Offset,from.Offset+advance*d.Linear,fade);
                     continue;
                 }
@@ -290,7 +292,7 @@ internal sealed class PoseTransition(MotionBank bank)
                         pose[j].Rotation=Quaternion.Normalize(Exp(angle*(limited/radians))*previous);
                     }
                 }
-                if(bank.Joints[j].Index is 1 or 63)pose[j].Offset+=d.Position*fall+d.Linear*tangent;
+                if(bank.Joints[j].Index==1)pose[j].Offset+=d.Position*fall+d.Linear*tangent;
             }
         }
         // Protect only the pelvis handoff. A quick retimed plant can

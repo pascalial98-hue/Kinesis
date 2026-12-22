@@ -7,7 +7,7 @@ namespace Kinesis;
 // left contact windows on the equipped Peet mesh (walk, run, sprint).
 internal sealed class StrideClock
 {
-    private bool first;
+    private bool first,transferring;
     private readonly FootfallClock sound=new();
     private float cycle;
     private float trim,trimStart,trimSpan,progress;
@@ -25,28 +25,42 @@ internal sealed class StrideClock
     }
     internal float Phase {get;private set;}
     internal float Rate {get;private set;}
+    internal float Cadence=>sound.Tracking?sound.Cadence:Rate;
     internal static float Centre(Gait gait)=>gait switch
     { Gait.Walk=>1.5f/64, Gait.Run=>.5f/40, Gait.Sprint=>-1f/42, _=>0 };
-    internal void Clear(){sound.Reset();trim=0;prepared=false;cycle=Rate=Phase=0;first=true;}
-    internal void Enter(StateKey key,StateKey before,Clip? clip,in FrameInput f,float rate,bool carryBeat=false)
+    internal static (float At,float Phase) PivotContact(Gait gait,Side side)=>(gait,side) switch
+    {
+        (Gait.Walk,Side.Left)=>(.38642f,.04417f),
+        (Gait.Walk,_)=>(.39305f,.54718f),
+        (Gait.Sprint,Side.Left)=>(.46643f,.10371f),
+        (Gait.Sprint,_)=>(.49426f,.68681f),
+        _=>default
+    };
+    internal void Clear(){sound.Reset();trim=0;prepared=transferring=false;cycle=Rate=Phase=0;first=true;}
+    internal void Enter(StateKey key,StateKey before,Clip? clip,in FrameInput f,float rate,bool carryBeat=false,bool forward=true)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
         trim=0;prepared=false;
-        if(!carryBeat)sound.Reset();
+        if(!carryBeat)
+        {
+            sound.Reset();
+            transferring=key.Moving && key.Node!=Node.Stride;
+        }
         if(key.Node==Node.Stride && before.Moving)return;
         first=true;
         if(!key.Moving)
         {cycle=0;Rate=.5f;return;}
         float p=before.Moving?cycle+Centre(g):f.Binding.Phase;
         Rate=1/g.Period();
-        if(key.Node==Node.Pivot)
+        if(key.Node==Node.Pivot && g==Gait.Run)
+            p=JogTurn.Entry(key.Side==Side.Left);
+        else if(key.Node==Node.Pivot)
         {
-            // Measured take-off and normalized destination foot markers.
-            bool l=key.Side==Side.Left;
-            var (at,marker)=g==Gait.Walk?(l?(.38642f,.04417f):(.39305f,.54718f)):
-                (l?(.46643f,.10371f):(.49426f,.68681f));
-            p=g==Gait.Run?JogTurn.Entry(l):marker-clip!.Duration*at/g.Period();
-            Rate=rate/g.Period();
+            // The source playback multiplier determines time to contact.
+            // Only the forward destination has a matching native clock.
+            var (at,marker)=PivotContact(g,key.Side);
+            if(!forward)Rate*=rate;
+            p=marker-clip!.Duration*at/rate*Rate;
         }
         else if(clip!=null && key.Node is Node.Start or Node.Dash or Node.TurnStart)
             p=clip.Out-clip.Duration/rate/g.Period();
@@ -57,33 +71,36 @@ internal sealed class StrideClock
         cycle=Frac(phase-Centre(gait));first=true;
     }
     internal void Delay(float seconds,Gait gait)=>cycle=Frac(cycle-seconds/gait.Period());
-    internal float Tick(Gait g,in FrameInput f,in Trajectory m,StateKey key,float dt,bool sync,float age)
+    internal float Tick(Gait g,in FrameInput f,in Trajectory m,StateKey key,float dt,bool sync,float age,bool covered)
     {
         float speed=g==Gait.Idle?1:Math.Clamp(m.Smoothed/g.Nominal(),.74f,1.11f);
         float normal=1/g.Period();
-        // Only the local stride clock is retimed. The phase inside a
-        // transition clip never comes from a changing native blend weight.
-        // Seed the underlying loop while the start clip still covers it.
-        // Its own action clock stays independent throughout the fade.
-        bool jog=key.Node==Node.Pivot && key.Gait==Gait.Run;
-        if(sync && (jog || key.Node is Node.Stride or Node.Start) && f.Binding.Gait==g && g!=Gait.Idle &&
-           !f.Binding.NativeLead && !f.Binding.Paw && f.Binding.Strafe==0 &&
-           f.Input!=StrideKey.Lateral && m.Moving && !first)
+        // Observe the destination even when the action supplies the whole
+        // pose. A newly appearing native lead replaces the old approach
+        // loop. Never seek a partly visible stride during that change.
+        bool seed=false;
+        if(sync && key.Moving && f.Binding.Gait==g && !f.LateralInput && m.Moving &&
+           FootfallClock.TryForward(f.Binding,out float outlet))
         {
-            float outlet=FootfallClock.Target(f.Binding);
-            // While the run turn completely masks the destination clip,
-            // acquire the actual event phase and any speed buff in the
-            // background. Never seek the visible rotation or landing.
-            if(jog && age<=JogTurn.Loaded)cycle=Frac(outlet-Centre(g)-Rate*dt);
-            Rate=sound.Advance(Frac(cycle+Centre(g)),outlet,normal,dt);
+            // Downshifts and shallow camera turns have no opaque interval.
+            // Their first pose is still protected by the entry inertializer.
+            bool entry=first && (key.Node==Node.Downshift || key.Mode==PivotMode.Curve);
+            float protection=transferring && !covered?1:0;
+            if(key.Node==Node.Stride && !f.Binding.NativeLead)
+                protection*=1-Ease((age-.52f)/.40f);
+            Rate=sound.Forward(f.Binding,Frac(cycle+Centre(g)),outlet,Rate,dt,covered || entry,protection,out seed);
+            if(seed)cycle=Frac(outlet-Centre(g));
         }
-        else if(key.Node!=Node.Pivot)
+        else
         {
             sound.Reset();
-            float target=key.Node==Node.Stride?normal*(.55f+.45f*speed):normal;
-            Rate+=(target-Rate)*Damp(dt,.099f);
+            if(key.Node!=Node.Pivot)
+            {
+                float target=key.Node==Node.Stride?normal*(.55f+.45f*speed):normal;
+                Rate+=(target-Rate)*Damp(dt,.099f);
+            }
         }
-        if(!first)cycle=Frac(cycle+Rate*dt);
+        if(!first && !seed)cycle=Frac(cycle+Rate*dt);
         if(trim!=0)
         {
             float fraction=Ease((age-trimStart)/trimSpan);
@@ -98,10 +115,10 @@ internal sealed class StrideClock
 
 internal sealed class BlendTree(MotionBank bank)
 {
-    private float lateral,grade,ratio,previousHeading,wake;
+    private float lateral,grade,ratio,previousHeading;
     private bool hasCourse;
     private Gait dominant;
-    internal void Clear(){hasCourse=false;wake=lateral=grade=ratio=0;dominant=Gait.Idle;}
+    internal void Clear(){hasCourse=false;lateral=grade=ratio=0;dominant=Gait.Idle;}
 
     internal Side SelectSide(Demand d,StateKey prior,float phase,in Trajectory m,PlantHint foot)
     {
@@ -136,7 +153,7 @@ internal sealed class BlendTree(MotionBank bank)
         return Score(l)<Score(r)?Side.Left:Side.Right;
     }
 
-    private StridePose Base(Gait g,float phase,float rate,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack,in FacingBlend steering)
+    private StridePose Base(Gait g,float phase,float rate,float cadence,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack,in FacingBlend steering)
     {
         float dt=f.Dt;
         var node=key.Node;
@@ -150,7 +167,7 @@ internal sealed class BlendTree(MotionBank bank)
         // Keep a buffed run in its authored gait. The extra speed is
         // already paid for by the observed cycle frequency.
         if(pack==MotionProfile.Authored && moving && f.Binding.Strafe==0 && f.Binding.Gait==g)
-            speed/=Math.Clamp(rate*g.Period(),1,1.65f);
+            speed/=Math.Clamp(cadence*g.Period(),1,1.65f);
         float target=g switch
         {
             Gait.Walk=>Ease((speed-2.6f)/3.4f),
@@ -172,15 +189,14 @@ internal sealed class BlendTree(MotionBank bank)
         if(steering.Active)
             turn=Math.Clamp(steering.Speed/3.8f,-1,1)*steering.Authority;
         previousHeading=m.Heading;hasCourse=tracking;
-        if(key.Turning)wake=lateral=0;
+        if(key.Turning)lateral=0;
         lateral+=(turn-lateral)*Damp(dt,.10f);
-        wake+=(lateral-wake)*Damp(dt,.125f);
         grade+=(m.Slope-grade)*Damp(dt,.12f);
         float arc=Math.Max(0,Math.Abs(lateral)-.025f)*.74f;
         float slope=Math.Abs(grade)*.45f*(1-arc);
         var directions=bank.Directions;
         var curves=new DirectionPose(arc>.001f?directions.Bend(g,lateral):null,
-            slope>.001f?directions.Grade(g,grade):null,arc,slope,directions.Hair(wake,grade),
+            slope>.001f?directions.Grade(g,grade):null,arc,slope,
             arc>.001f && moving && pack.FromLive(key)?directions.Bend(g,-lateral):null,
             f.Binding.Phase);
         Take Cycle(Gait mode)
@@ -192,22 +208,52 @@ internal sealed class BlendTree(MotionBank bank)
         var other=(Gait)Math.Clamp((int)g+Math.Sign(ratio),1,3);
         float share=Math.Abs(ratio);
         float speedOfCycle=g.Nominal()+(other.Nominal()-g.Nominal())*share;
-        float stretch=moving?Math.Clamp(m.Smoothed/(speedOfCycle*Math.Clamp(rate*g.Period(),.75f,1.3f)),.85f,1.12f):1;
+        float stretch=moving?Math.Clamp(m.Smoothed/(speedOfCycle*Math.Clamp(cadence*g.Period(),.75f,1.3f)),.85f,1.12f):1;
         return new(Cycle(g),share>.0001f?Cycle(other):default,share,curves,phase,rate,stretch);
     }
 
     internal static float LaunchLag(float age)=>.074f*Ease(age/.128f)*(1-Ease((age-.21f)/.41f));
 
+    // Sampling and cadence share one mask, including warped pivot time.
+    internal static Layers ActionMask(StateKey key,float duration,float clock,float sourceRate,float depth,bool forward)
+    {
+        float left=Math.Max(0,duration-clock);
+        switch(key.Node)
+        {
+            case Node.Pivot:
+                float at=StrideClock.PivotContact(key.Gait,key.Side).At;
+                float amount=key.Gait==Gait.Run?JogTurn.Influence(clock):Ease(left/(duration*(1-at)));
+                // Keep the anchor through take-off. In a walk the second
+                // cross-step belongs entirely to the incoming gait. At a
+                // sprint the authored push-off must finish first.
+                float leg=!forward?amount:key.Gait switch{
+                    Gait.Walk=>1-Ease((clock-duration*at)/(sourceRate*.210f)),
+                    Gait.Sprint=>Ease(left/(duration*(1-at)*.60f)),
+                    _=>amount
+                };
+                return new(amount*depth,leg*(.32f+.68f*depth),amount*depth);
+            case Node.TurnStand:
+            case Node.TurnStart:
+                float face=Ease(left/(sourceRate*.265f));
+                return new(face,face,face);
+            case Node.Dash:return new(Ease(left/.30f),Ease(left/.37f),Ease(left/.28f));
+            case Node.Start:return new(Ease(left/.32f),Ease(left/.385f),Ease(left/.28f));
+            case Node.Downshift:
+                float slow=.82f*Ease(left/.37f);
+                return new(slow,.30f*slow,slow);
+            default:return Layers.Full;
+        }
+    }
+
     internal PoseTree Evaluate(StateKey key,Clip? clip,float clock,float age,float sourceRate,
-        float phase,float phaseRate,in Trajectory m,in FrameInput f,in Settings opt,float join,
-        float earlyJoin,float depth,float entryGain,bool external,in FacingBlend steering)
+        float phase,float phaseRate,float cadence,in Trajectory m,in FrameInput f,in Settings opt,float join,
+        float earlyJoin,Layers mask,bool external,in FacingBlend steering)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
-        var basis=Base(g,phase,phaseRate,m,f,key,opt.Profile??MotionProfile.Authored,steering);
+        var basis=Base(g,phase,phaseRate,cadence,m,f,key,opt.Profile??MotionProfile.Authored,steering);
         if(clip==null)return new(basis,default,default,join);
         float t=clock,d=clip.Duration;
         float left=Math.Max(0,d-t);
-        var mask=Layers.Full;
         bool loop=false;
         switch(key.Node)
         {
@@ -216,29 +262,10 @@ internal sealed class BlendTree(MotionBank bank)
                 if(external)t=f.Binding.ClipSeconds;
                 break;
             case Node.PawHold:loop=true;break;
-            case Node.Pivot:
-                bool l=key.Side==Side.Left;
-                float at=g==Gait.Walk?(l?.38642f:.39305f):(l?.46643f:.49426f);
-                float amount=g==Gait.Run?JogTurn.Influence(t):Ease(left/(d*(1-at)));
-                mask=new(amount*depth,amount*(.32f+.68f*depth),amount*depth);
-                break;
-            case Node.TurnStand:
-            case Node.TurnStart:
-                float face=Ease(left/(sourceRate*.265f));
-                mask=new(face,face,face);
-                break;
             case Node.Dash:
                 // Hold the low launch pose into the first loaded step.
                 float lag=LaunchLag(age);
                 t=Math.Max(0,clock-lag);
-                mask=new(Ease(left/.30f),Ease(left/.37f),Ease(left/.28f));
-                break;
-            case Node.Start:
-                mask=new(Ease(left/.32f),Ease(left/.385f),Ease(left/.28f));
-                break;
-            case Node.Downshift:
-                float slow=.82f*Ease(left/.37f);
-                mask=new(slow,.30f*slow,slow);
                 break;
             case Node.Brake:
                 bool fast=key.Gait==Gait.Sprint;

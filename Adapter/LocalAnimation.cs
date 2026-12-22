@@ -256,13 +256,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
             traceSpin=Wrap(frame.Warp.Heading-YawOf(parent,frame.Input.RigYaw))*frame.Warp.Authority*Deg;
             traceTarget=mixer.Grip;
         }
-        stage.Begin();
-        for(int j=0;j<indices.Length;j++)
-        {
-            if(indices[j]<=0 || !mixer.Dirty[j])continue;
-            var output=j==0?Midlander.ToBody(mixer.Output[j],ratio):mixer.Output[j];
-            stage.Put(indices[j],output,bank.Joints[j].Index is 1 or 63);
-        }
+        mixer.StageBody(stage,indices,ratio);
         if(terrain && !frame.State.InAir && !frame.Input.Jump.Known)
         {
             try{Terrain.Merge(obj,pose,local->Data,n,stage,mixer.Support.Height,TerrainGait.From(frame,mixer.Support));}

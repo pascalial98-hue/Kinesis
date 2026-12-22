@@ -49,7 +49,8 @@ internal sealed class PosePipeline(MotionBank bank)
         for(int j=0;j<into.Length;j++)
         {
             var joint=bank.Joints[j];
-            bool move=joint.Index is 1 or 63;
+            if(joint.NativePhysics){into[j]=live[j];continue;}
+            bool move=joint.Index==1;
             var src=live[j].Offset;
             BonePose Read(in Sample s)=>new(s.Rotation(j),move?s.Local(joint.Index):src);
             var p=Read(lower);
@@ -67,7 +68,6 @@ internal sealed class PosePipeline(MotionBank bank)
             }
             if(dir.Curve!=null)p=BonePose.Mix(p,Direction(curve),dir.Bend);
             if(dir.Grade!=null)p=BonePose.Mix(p,Direction(hill),dir.Slope);
-            if(joint.Index==54 && dir.Hair.LengthSquared()>.99f)p.Rotation=dir.Hair*p.Rotation;
             if(overlay)p=BonePose.Mix(p,Read(action),tree.Mask.For(joint.Part));
             if(loading)p=BonePose.Mix(p,Read(brake),tree.BrakeWeight);
             if(sources.Live>0)
@@ -94,6 +94,20 @@ internal sealed class PosePipeline(MotionBank bank)
             }
             p.Rotation=Quaternion.Normalize(p.Rotation);
             into[j]=p;
+        }
+    }
+
+    // Stage only graph-owned channels. A skipped write preserves the game's own
+    // local pose, scale, translation and any later physics update on this tick.
+    // Terrain can still add a small lift to a live skirt root after this pass.
+    internal void StageBody(PoseEdits stage,ReadOnlySpan<int> indices,float ratio)
+    {
+        stage.Begin();
+        for(int j=0;j<indices.Length;j++)
+        {
+            if(indices[j]<=0 || !Dirty[j] || bank.Joints[j].NativePhysics)continue;
+            var output=j==0?Midlander.ToBody(Output[j],ratio):Output[j];
+            stage.Put(indices[j],output,bank.Joints[j].Index==1);
         }
     }
 
@@ -159,7 +173,6 @@ internal sealed class PosePipeline(MotionBank bank)
             VelocityL=old.Usable?Limit((features.Left-old.Left)/dt,8):default,
             VelocityR=old.Usable?Limit((features.Right-old.Right)/dt,8):default
         };
-        secondary.Cloth(Output,frame);
         if(warp.Authority>0)
         {
             var toLocal=Quaternion.Normalize(Quaternion.Conjugate(basis)*visual);
@@ -173,7 +186,7 @@ internal sealed class PosePipeline(MotionBank bank)
             if(!Dirty[j])continue;
             ref readonly var p=ref Output[j];
             if(!(p.Rotation.LengthSquared() is >.999f and <1.001f) ||
-               (bank.Joints[j].Index is 1 or 63 && !(p.Offset.LengthSquared()<4)))
+               (bank.Joints[j].Index==1 && !(p.Offset.LengthSquared()<4)))
             {Reset();return false;}
         }
         return true;

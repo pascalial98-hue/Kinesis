@@ -34,7 +34,7 @@ public sealed class Configuration : IPluginConfiguration
     internal bool CameraTurns=>true;
     internal bool WaitFullTurn=>true;
     internal float AdvanceGain=>1;
-    internal Gains Values=>new(true,.50f,.51f,.84f);
+    internal Gains Values=>Gains.Normal;
     internal Settings Options()=>Settings.Default with { AutoPaw=Idle,IdleDelay=IdleSeconds,
         LongRecovery=true,BuiltInIdle=true,Profile=MotionProfile.Authored };
     internal void Normalize()

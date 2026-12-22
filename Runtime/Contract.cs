@@ -2,9 +2,9 @@ using System.Numerics;
 
 namespace Kinesis;
 
-internal readonly record struct Playback(Gait Gait, float Phase, bool NativeLead = false, bool Paw = false, bool PawLoop = false, float ClipSeconds=0,float Length=0,float Strafe=0,float SidePhase=0)
+internal readonly record struct Playback(Gait Gait, float Phase, bool NativeLead = false, bool Paw = false, bool PawLoop = false, float ClipSeconds=0,float Length=0,float Strafe=0,float SidePhase=0,float LoopLength=0)
 {
-    internal float Period => Paw ? 2.5f : NativeLead ? .800f : Gait switch
+    internal float Period => Paw ? 2.5f : NativeLead ? (Length is >.4f and <1.3f ? Length : .800f) : Gait switch
     {
         Gait.Walk => 64f / 60f, Gait.Run => 40f / 60f, Gait.Sprint => .700f / 1.30f, _ => 2,
     };
@@ -27,12 +27,12 @@ internal struct BonePose
         new(Quaternion.Slerp(a.Rotation, b.Rotation, t), Vector3.Lerp(a.Offset, b.Offset, t));
 }
 
-internal readonly record struct Gains(bool Transitions, float Hair, float Ears, float Tail)
+internal readonly record struct Gains(bool Transitions, float Ears, float Tail)
 {
-    public static readonly Gains Normal = new(true, .87f, .51f, .84f);
+    public static readonly Gains Normal = new(true, .51f, .84f);
     internal float Value(Part part) => part switch
     {
-        Part.Hair => Hair, Part.Tail => Tail, Part.Ears => Ears, _ => 0,
+        Part.Tail => Tail, Part.Ears => Ears, _ => 0,
     };
 }
 
@@ -148,7 +148,7 @@ internal readonly record struct Layers(float Core,float Legs,float Secondary)
     internal float For(Part p)=>p switch{Part.Leg=>Legs,Part.Core=>Core,_=>Secondary};
     internal static Layers Full=>new(1,1,1);
 }
-internal readonly record struct DirectionPose(Clip? Curve,Clip? Grade,float Bend,float Slope,Quaternion Hair,
+internal readonly record struct DirectionPose(Clip? Curve,Clip? Grade,float Bend,float Slope,
     Clip? Opposite=null,float LivePhase=0);
 internal readonly record struct StridePose(Take Low,Take High,float Ratio,DirectionPose Direction,float Phase,float Rate,float Stretch);
 internal readonly record struct PoseTree(StridePose Basis,Take Action,Layers Mask,float JoinSeconds,

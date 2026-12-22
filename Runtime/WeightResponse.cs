@@ -47,8 +47,8 @@ internal sealed class WeightResponse
         legs=new BonePose[bank.Joints.Length];
         Array.Fill(index,-1);
         for(int j=0;j<bank.Joints.Length;j++)index[bank.Joints[j].Index]=j;
-        ReadOnlySpan<int> required=[1,3,4,5,6,11,12,13,14,15,16,17,18,19,22,23,24,25,26,27,28,29,30,33,34,35,
-            36,37,38,39,40,41,44,45,46,47,48,54,55,56,57,58,59,60,63,64,65,100,101,102,103,104];
+        ReadOnlySpan<int> required=[1,3,4,5,6,11,18,19,22,29,30,33,34,35,44,45,46,47,48,
+            57,58,59,60,64,65,100,101,102,103,104];
         foreach(int id in required)if(index[id]<0)throw new InvalidDataException("Body weight channel "+id);
     }
     internal void Clear()
@@ -324,24 +324,7 @@ internal sealed class WeightResponse
             Rotate(p,64+s,lower,Limit(k*(-hand*.051f+.031f*wrist.X.Y*rightAxis),.068f));
         }
         if(!f.Secondary)return;
-        var hip=waist*p[J(3)].Rotation;
-        // Retain the underlying hair, clothing, ear and tail animation.
-        // Add only the residual drag and release from the last few steps.
-        Vector3 near=-Tilt(Vector3.Transform(trim.X,inverse))-.57f*trim.X.Y*rightAxis;
-        Vector3 far=-Tilt(Vector3.Transform(ends.X,inverse))-.61f*ends.X.Y*rightAxis;
-        for(int strip=0;strip<6;strip++)
-        {
-            var a=Rotate(p,12+strip,hip,.015f*k*near);
-            var b=Rotate(p,23+strip,a,.012f*k*(near+far));
-            Rotate(p,36+strip,b,.032f*k*far);
-        }
-        float hair=k*Unit(gains.Hair);
-        if(hair>0 && owned[J(54)])
-        {
-            var a=Rotate(p,54,head,.043f*hair*near);
-            Rotate(p,63,a,.074f*hair*far);
-            Rotate(p,55,head,.023f*hair*near);Rotate(p,56,head,.023f*hair*near);
-        }
+        // Hair and garment motion belongs to the native simulation.
         float ears=k*Unit(gains.Ears);
         if(ears>0 && owned[J(57)])
         {
@@ -351,7 +334,9 @@ internal sealed class WeightResponse
         float tail=k*Unit(gains.Tail);
         if(tail>0 && owned[J(100)])
         {
-            var parentLink=hip;
+            Vector3 near=-Tilt(Vector3.Transform(trim.X,inverse))-.57f*trim.X.Y*rightAxis;
+            Vector3 far=-Tilt(Vector3.Transform(ends.X,inverse))-.61f*ends.X.Y*rightAxis;
+            var parentLink=waist*p[J(3)].Rotation;
             for(int i=0;i<5;i++)
             {
                 var delta=Vector3.Lerp(near,far,i*.25f);

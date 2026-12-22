@@ -193,7 +193,11 @@ internal sealed class AnimationGraph(MotionBank bank)
             float match=Search.Select(gait,foot,stride.Phase,plan,beat,bias);
             if(match!=stride.Phase)stride.Align(gait,match);
         }
-        var phase=stride.Tick(gait,f,m,key,dt,profile==MotionProfile.Authored,age);
+        // A true move_b reversal hands back to a lateral source, while
+        // facing A/D uses the same forward clock as W/S.
+        bool forward=profile==MotionProfile.Authored && !sidePivot.SideKey();
+        var mask=action==null?default:BlendTree.ActionMask(key,action.Duration,sampleClock,sourceRate,depth,forward);
+        var phase=stride.Tick(gait,f,m,key,dt,forward,age,mask==Layers.Full);
         // The start is still at full weight here. Align the loop under it
         // once. A moving strafe, external performance or a turn has its own
         // phase authority and cannot be sought by this preparation pass.
@@ -213,8 +217,8 @@ internal sealed class AnimationGraph(MotionBank bank)
         }
         float sampleRate=key.Node==Node.Pivot && key.Gait==Gait.Sprint && key.Mode==PivotMode.Keys && sampleClock<=0?0:sourceRate;
         var steering=facing.Advance(key,f,m,warp.Visible,opt.Transitions && profile==MotionProfile.Authored);
-        var pose=tree.Evaluate(key,action,sampleClock,age,sampleRate,phase,stride.Rate,
-            m,f,opt,join,earlyJoin,depth,entryGain,externalPaw,steering);
+        var pose=tree.Evaluate(key,action,sampleClock,age,sampleRate,phase,stride.Rate,stride.Cadence,
+            m,f,opt,join,earlyJoin,mask,externalPaw,steering);
         if(lead>0 && brakeLead!=null && age<lead+.072f)
         {
             // Match the old loaded foot through a short stop-to-turn
@@ -499,10 +503,10 @@ internal sealed class AnimationGraph(MotionBank bank)
             length=JogTurn.End;
             join=JogTurn.Join;
         }
-        bool carryBeat=adaptive && next.Cause==Change.Finish &&
-            key.Node==Node.Stride && before.Gait==key.Gait &&
-            (before.Node==Node.Start || before is {Node:Node.Pivot,Gait:Gait.Run});
-        stride.Enter(key,before,action,f,sourceRate,carryBeat);
+        bool carryBeat=next.Cause==Change.Finish && key.Node==Node.Stride &&
+            before.Moving && before.Gait==key.Gait;
+        stride.Enter(key,before,action,f,sourceRate,carryBeat,
+            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored && !sidePivot.SideKey());
         warp.Enter(key,before,m,f,next.Arc,entryGain,adaptive);
     }
 }

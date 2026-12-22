@@ -135,14 +135,18 @@ internal sealed class TerrainRig
             if(!Chain(toe,ankle)||!Chain(ankle,knee)||!Chain(knee,hip)||!Chain(hip,waist)||!Chain(waist,0))return null;
             legs[f]=new(hip,knee,ankle,toe,-1,-1);
         }
+        // Add stair clearance only to unambiguous native roots directly on this
+        // pelvis. Unknown or duplicated outfit chains stay entirely game-owned.
+        int pelvis=Find("j_kosi");
+        bool knownPelvis=pelvis>waist && parents[pelvis]==waist && Array.LastIndexOf(names,"j_kosi")==pelvis;
         for(int f=0;f<2;f++)
         {
             int Cloth(string name)
             {
-                int j=Find(name+(f==0?"_l":"_r"));
-                if(j<1||use[j])return -1;
-                for(int p=j;p>waist;p=parents[p])
-                    if(parents[p]>=p||p==legs[0].Hip||p==legs[1].Hip)return -1;
+                if(!knownPelvis)return -1;
+                string key=name+(f==0?"_l":"_r");
+                int j=Find(key);
+                if(j<=pelvis||use[j]||parents[j]!=pelvis||Array.LastIndexOf(names,key)!=j)return -1;
                 return Chain(j,waist)?j:-1;
             }
             legs[f]=legs[f] with {Front=Cloth("j_sk_f_a"),Side=Cloth("j_sk_s_a")};
@@ -190,8 +194,9 @@ internal sealed class TerrainPose
     private readonly StepState path=new();
     private readonly Quaternion[] residual=new Quaternion[2*5];
     private bool easing;
-    // Limit only the IK residual in the joint's own frame. The original
-    // authored angular velocity, including a quick pivot, passes through.
+    // Limit the IK residual only. Leg corrections use joint space. Store a
+    // garment lift in its parent's space so the solver does not smooth the
+    // fabric's own change of orientation between two samples.
     private void EaseCorrections(TerrainRig rig,PoseEdits edits,float dt)
     {
         if(!easing && path.Weight==0 && speed<.3f)return;
@@ -204,7 +209,14 @@ internal sealed class TerrainPose
                 int j=i switch{0=>leg.Hip,1=>leg.Knee,2=>leg.Foot,3=>leg.Front,_=>leg.Side};
                 if(j<1)continue;
                 var basis=rig.Local[j];
-                var goal=edits.Dirty[j]?Quaternion.Normalize(Quaternion.Conjugate(basis.Rotation)*edits.Values[j].Rotation):Quaternion.Identity;
+                bool cloth=i>=3;
+                var goal=Quaternion.Identity;
+                if(edits.Dirty[j])
+                {
+                    var inverse=Quaternion.Conjugate(basis.Rotation);
+                    var applied=edits.Values[j].Rotation;
+                    goal=Quaternion.Normalize(cloth?applied*inverse:inverse*applied);
+                }
                 ref var old=ref residual[f*5+i];
                 if(!easing)old=Quaternion.Identity;
                 float dot=Math.Clamp(Math.Abs(Quaternion.Dot(old,goal)),0,1);
@@ -213,7 +225,7 @@ internal sealed class TerrainPose
                 if(radians>max)
                 {
                     goal=Quaternion.Normalize(Quaternion.Slerp(old,goal,max/radians));
-                    basis.Rotation=Quaternion.Normalize(basis.Rotation*goal);
+                    basis.Rotation=Quaternion.Normalize(cloth?goal*basis.Rotation:basis.Rotation*goal);
                     edits.Put(j,basis);pending=true;
                 }
                 old=goal;

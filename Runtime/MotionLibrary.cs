@@ -80,7 +80,6 @@ internal sealed class TurnBank
 internal sealed class DirectionLibrary
 {
     private readonly Clip[] clips=new Clip[12];
-    private readonly Vector3[] hair=new Vector3[44];
     internal DirectionLibrary(MotionKit kit,int stride)
     {
         using var blob=kit.Open("Direction.gz")
@@ -95,25 +94,14 @@ internal sealed class DirectionLibrary
             if(c.Name!=tag+"_"+"lrud"[i%4] || c.Frames!=((i/4) switch {0=>65,1=>41,2=>33,_=>0}))
                 throw new InvalidDataException(c.Name);
         }
-        for(int i=0;i<hair.Length;i++)
+        // Consume and validate the legacy hair trailer to keep P2DR compatible.
+        for(int i=0;i<44;i++)
         {
-            var h=hair[i]=new(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            var h=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
             if(!(h.Length()<.65f))throw new InvalidDataException("Hair");
         }
         if(stream.ReadByte()!=-1)throw new InvalidDataException("Direction trailer");
     }
     internal Clip Bend(Gait gait,float rate)=>clips[((int)gait-1)*4+(rate>0?0:1)];
     internal Clip Grade(Gait gait,float up)=>clips[((int)gait-1)*4+(up>0?2:3)];
-    private Vector3 Read(int row,float amount)
-    {
-        float x=Math.Clamp(5+5*amount,0,10);
-        int j=Math.Min((int)x,9);
-        return Vector3.Lerp(hair[row*11+j],hair[row*11+j+1],x-j);
-    }
-    internal Quaternion Hair(float turn,float slope)
-    {
-        var v=.18f*Read(0,turn)+.24f*Vector3.Lerp(Read(2,turn),Read(slope>0?3:1,turn),Math.Abs(slope));
-        float angle=v.Length();
-        return angle>.00001f?Quaternion.CreateFromAxisAngle(v/angle,Math.Min(.16f,angle)):Quaternion.Identity;
-    }
 }

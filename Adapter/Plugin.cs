@@ -69,7 +69,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         pi.UiBuilder.Draw += Draw;
         pi.UiBuilder.OpenMainUi += Open;
         pi.UiBuilder.OpenConfigUi += Open;
-        log.Information($"Kinesis 0.2.3.0 loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}.");
+        log.Information($"Kinesis {typeof(Plugin).Assembly.GetName().Version} loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}.");
     }
 
     // Read only the active gameplay view. A cutscene, alternate camera

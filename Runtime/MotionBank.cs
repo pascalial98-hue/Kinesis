@@ -7,17 +7,21 @@ namespace Kinesis;
 internal enum Gait : byte { Idle, Walk, Run, Sprint }
 internal enum Foot : byte { Peet }
 internal enum Side : byte { Right, Left }
-internal enum Part : byte { Core, Leg, Hair, Ears, Tail }
+internal enum Part : byte { Core, Leg, Hair, Ears, Tail, Garment }
 
 internal readonly record struct Joint(byte Index, string Name, string Parent, Part Part)
 {
+    // Indices here belong to the motion bank. Native skeleton indices vary by rig.
+    // Keep these tracks in the clip format, but never drive the host's simulation.
+    internal bool NativePhysics => Part is Part.Hair or Part.Garment;
+
     internal static Part Group(int index) => index switch
     {
         54 or 55 or 56 or 63 => Part.Hair,
         57 or 58 => Part.Ears,
         >= 100 and <= 104 => Part.Tail,
-        1 or 3 or 5 or 6 or 18 or 19 or 29 or 30 or 44 or 45 or 52 or 53
-            or (>= 12 and <= 17) or (>= 23 and <= 28) or (>= 36 and <= 41) => Part.Leg,
+        1 or 3 or 5 or 6 or 18 or 19 or 29 or 30 or 44 or 45 or 52 or 53 => Part.Leg,
+        (>= 12 and <= 17) or (>= 23 and <= 28) or (>= 36 and <= 41) => Part.Garment,
         _ => Part.Core,
     };
 }

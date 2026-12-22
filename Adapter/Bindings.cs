@@ -112,7 +112,8 @@ internal struct Bindings
             return;
         }
         float phase=seconds/duration;
-        var p=new Playback(g,lead?Math.Clamp(phase,0f,1f):phase-MathF.Floor(phase),lead,Length:duration);
+        var p=new Playback(g,lead?Math.Clamp(phase,0f,1f):phase-MathF.Floor(phase),lead,Length:duration,
+            LoopLength:lead?Midlander.Frames(body,Gait.Run)/60f:0);
         if(g==Gait.Idle)
         {
             if(weight>idleWeight) { idleWeight=weight; standing=p; }

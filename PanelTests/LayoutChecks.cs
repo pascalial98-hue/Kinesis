@@ -29,12 +29,14 @@ internal sealed class LayoutChecks:IPageCanvas
                 "master control moved away from its sidebar hit area");
             if(src==Sheet.MasterOff)master++;
         }
-        if(src==Sheet.Chosen)badge=true;
+        if(src==Sheet.Chosen || src==Sheet.CourierBadge)badge=true;
         if(src==Sheet.PauseHint)paused=true;
         if(src==Sheet.PickHint)pick=true;
         if(src==Sheet.Thumbnail)lit=dst==PanelArt.TileArt;
-        if(src.X==Sheet.Paper.X && src.Y==Sheet.Paper.Y)portrait=true;
-        if(Math.Abs(src.X-Sheet.Sign.X)<.01f && Math.Abs(src.Y-Sheet.Sign.Y)<.01f)sign=true;
+        if(src==Sheet.CourierCard)lit=dst==PanelArt.GilbertaTile;
+        if(src.X==Sheet.Paper.X && src.Y==Sheet.Paper.Y || src.X==Sheet.Courier.X && src.Y==Sheet.Courier.Y)portrait=true;
+        if(Math.Abs(src.X-Sheet.Sign.X)<.01f && Math.Abs(src.Y-Sheet.Sign.Y)<.01f ||
+            Math.Abs(src.X-Sheet.CourierSign.X)<.01f && Math.Abs(src.Y-Sheet.CourierSign.Y)<.01f)sign=true;
     }
     internal static void Run()
     {
@@ -51,18 +53,38 @@ internal sealed class LayoutChecks:IPageCanvas
         c.KitHeightsCm["sweetpie"]=-4;
         c.Normalize();Check(c.HeightCm==2 && c.KitHeightsCm.Count==2,"legacy overwrote new");
         c.Kit="unavailable";c.Normalize();Check(!c.KitChosen && c.Kit=="kelubi","missing kit");
+        var first=PanelModel.Banner(0);
+        var second=PanelModel.Banner(1);
+        var teaser=PanelModel.Banner(2);
+        Check(first==PanelModel.Bounds(Zone.Pick) && second==PanelModel.Bounds(Zone.PickGilberta) &&
+            first.Bottom<second.Y && second.Bottom<teaser.Y && teaser.Bottom<PanelModel.Bounds(Zone.Master).Y &&
+            first.W==second.W && second.W==teaser.W && teaser.Right<=PanelModel.Rail,
+            "Banner spacing or position");
         for(var z=Zone.Close;z<Zone.Count;z++)
         {
             var a=PanelModel.Bounds(z);
             Inside(a,PanelModel.W,PanelModel.H);
+            Check(a.X>=teaser.Right || a.Right<=teaser.X || a.Y>=teaser.Bottom || a.Bottom<=teaser.Y,"active teaser "+z);
             for(var v=z+1;v<Zone.Count;v++)
             {
                 var b=PanelModel.Bounds(v);
                 Check(a.X>=b.Right || a.Right<=b.X || a.Y>=b.Bottom || a.Bottom<=b.Y,"overlap "+z+" and "+v);
             }
         }
+        var tiles=typeof(Sheet).GetFields(System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic)
+            .Where(f=>f.FieldType==typeof(Slab)).Select(f=>(Slab)f.GetValue(null)!)
+            .Concat(Enumerable.Range(0,Sheet.Symbols.Length).Select(Sheet.Symbol)).Concat(Enumerable.Range(0,11).Select(Sheet.Number)).ToArray();
+        for(int i=0;i<tiles.Length;i++)
+        {
+            var a=tiles[i];Inside(a,Sheet.W,Sheet.H);
+            foreach(var b in tiles.Skip(i+1))
+                Check(a.X>=b.Right || a.Right<=b.X || a.Y>=b.Bottom || a.Bottom<=b.Y,"atlas conflict "+a+" vs "+b);
+        }
+        foreach(char ch in "离杖落地乘杖起飞法杖飞行放松起势放松站立待机演出回眸闭目套装加载失败切换集体动作暂停等待")
+            Check(Sheet.Symbols.Contains(ch),"missing glyph "+ch);
         var inspect=new LayoutChecks();
         var art=new PanelArt(inspect);
+        foreach(bool courier in new[]{false,true})
         foreach(int rate in new[]{15,30,60,90,144,240})
         {
             var menu=new PanelModel();

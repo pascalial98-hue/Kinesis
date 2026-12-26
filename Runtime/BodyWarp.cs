@@ -162,11 +162,12 @@ internal sealed class BodyWarp
         in RootSample root,float age,float depth,float stretch,bool metered,float brakeLead,float rejoin,in FacingBlend steering)
     {
         bool fast=key.Gait==Gait.Sprint;
-        float weight=0,target=f.RigYaw;
+        float weight=0,target=f.RigYaw,exitHeading=target;
         if(root.Valid)
         {
             float progress=root.Angle;
             float correction=key.Mode==PivotMode.Stationary?0:Goal(key,m,f,age);
+            exitHeading=origin+arc+correction;
             if(key.Mode==PivotMode.Curve)
             {
                 // Course already changed before threshold crossing.
@@ -268,6 +269,10 @@ internal sealed class BodyWarp
         float look=weight*aim;
         if(key.Node==Node.Stride)
             look=steering.Active?steering.Look:.27f*Math.Clamp(Wrap(Bearing(m.Next(.10f))-m.Heading),-.36f,.36f)*Ease(m.Speed/1.6f);
-        return new(ownYaw,weight,look,shift,stretch,force);
+        // Store only the unplayed visual yaw for the local photo copy.
+        // Signed half turns keep the sampled side across the PI boundary.
+        float left=root.Valid?Wrap(exitHeading-visible):0;
+        if(Math.Abs(left)>2.75f && (left>0)!=(key.Side==Side.Left))left-=MathF.CopySign(MathF.Tau,left);
+        return new(ownYaw,weight,look,shift,stretch,force,TurnLeft:left);
     }
 }

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
 using Kinesis;
 
-internal static unsafe class Program
+internal static unsafe partial class Program
 {
     private static ID3D11Device* device;
     private static ID3D11DeviceContext* context;
@@ -24,7 +24,7 @@ internal static unsafe class Program
         return v;
     }
 
-    private static int Pixels(GpuScene stage,string label)
+    private static int Pixels(GpuScene stage,string label,byte[]? coverage=null)
     {
         D3D11_TEXTURE2D_DESC d;stage.Target->GetDesc(&d);
         d.Usage=D3D11_USAGE.D3D11_USAGE_STAGING;d.BindFlags=0;
@@ -45,6 +45,7 @@ internal static unsafe class Program
                     for(int x=0;x<d.Width;x++,pixel+=4)
                     {
                         int off=4*(int)(y*d.Width+x);
+                        if(coverage!=null)coverage[off/4]=pixel[3];
                         if(pixel[3]>32)k++;
                         for(int j=0;j<3;j++)bytes[off+j]=(byte)((pixel[j]*pixel[3]+(48+j*7)*(255-pixel[3]))/255);
                         bytes[off+3]=255;
@@ -106,6 +107,131 @@ internal static unsafe class Program
         }
         finally{clear->Release();closer->Release();half->Release();reverse->Release();}
     }
+
+    private static void TestFlight(MotionBank bank,Performance data)
+    {
+        using var gpu=new GpuScene(data,device);
+        var clear=Occluder(1,1,false);
+        var near=Occluder(0,0,false);
+        var half=Occluder(1,0,true);
+        var back=Occluder(0,1,true);
+        try
+        {
+            foreach(Side side in Enum.GetValues<Side>())
+            {
+                var take=bank.Staff![side];
+                var body=take.Body.At(1,Foot.Peet);
+                var k=take.At(body);
+                var v=new StaffFrame(1,side,1,-1,body,body,0,1,1,0,0,k);
+                var time=new PerformanceTime(Node.Stride,1,1,60,v);
+                var pose=new StagePose(time,Matrix4x4.Identity,k.Left,k.Right,1,default,Quaternion.Identity);
+                var eye=k.Offset+new Vector3(3,.35f,0);
+                var view=Matrix4x4.CreateLookAt(eye,k.Offset,Vector3.UnitY);
+                var projection=Matrix4x4.CreatePerspectiveFieldOfView(.41f,2,.02f,20);
+                int Draw(ID3D11ShaderResourceView* depth,string label)
+                {
+                    Check(pose.Time.VisibleScene && gpu.Draw(context,depth,pose,view,projection,1152,576,view*projection)!=0,
+                        "missing glide render "+side);
+                    Check(gpu.HasSolid && gpu.HasMarkers && Vector3.Distance(gpu.FirstPoint,k.Offset)<.00001f,"missing prop pass");
+                    return Pixels(gpu,label);
+                }
+                int open=Draw(clear,"staff-"+side);
+                int split=Draw(half,"");
+                int hidden=Draw(near,"");
+                projection.M33=-1-projection.M33;projection.M43=-projection.M43;
+                int reverse=Draw(back,"");
+                Console.WriteLine($"GPU staff {side} visible {open}, split {split}/{reverse}, hidden {hidden}.");
+                Check(open>1800 && split>200 && split<open && Math.Abs(reverse-split)<18 && hidden==0,"flight occlusion");
+                var released=pose with{Time=time with{Staff=v with{Release=.55f,Opacity=0}}};
+                Check(!released.Time.VisibleScene && gpu.Draw(context,null,released,view,projection,1152,576)==0,"late rider");
+                Check(gpu.Draw(context,null,pose with{Time=new(Node.Story,1,1,120)},view,projection,1152,576)==0,
+                    "unintended show props");
+            }
+        }
+        finally{clear->Release();near->Release();half->Release();back->Release();}
+    }
+    // Render down the axis, the projection that used to drop every effect.
+    // Compare against an identical unlit solid, plus a foreground depth mask.
+    private static void TestAxial(MotionBank bank,Performance show,bool antialias)
+    {
+        using var gpu=new GpuScene(show,device,antialias);
+        var clear=Occluder(1,1,false);
+        var block=Occluder(0,0,false);
+        try
+        {
+            var take=bank.Staff![Side.Right];
+            var body=take.Body.At(1,Foot.Peet);
+            var k=take.At(body);
+            var ride=new StaffFrame(1,Side.Right,1,-1,body,body,0,1,1,0,0,k);
+            var hub=k.Offset+Vector3.Transform(new Vector3(.018f,.781f,.002f),k.Rotation);
+            var tangent=Vector3.Transform(Vector3.UnitY,k.Rotation);
+            var up=Vector3.Transform(Vector3.UnitZ,k.Rotation);
+            var projection=Matrix4x4.CreatePerspectiveFieldOfView(.34f,1,.02f,20);
+            Check(gpu.Samples==(antialias?4u:1u),"Unexpected test coverage");
+            foreach(int direction in new[]{1,-1})
+            {
+                var view=Matrix4x4.CreateLookAt(hub+direction*3*tangent,hub,up);
+                int Draw(ID3D11ShaderResourceView* depth,float weight,string name)
+                {
+                    var t=new PerformanceTime(Node.Stride,1,1,60,ride with{Weight=weight});
+                    var pose=new StagePose(t,Matrix4x4.Identity,k.Left,k.Right,1,default,Quaternion.Identity);
+                    Check(gpu.Draw(context,depth,pose,view,projection,512,512)!=0,"Failed axial draw");
+                    Check(gpu.HasSolid && gpu.HasMarkers==(weight>0),"Missing axial draw pass");
+                    return Pixels(gpu,name);
+                }
+                var plain=Draw(clear,0,"");
+                var bright=Draw(clear,1,$"axial-{gpu.Samples}-{direction}");
+                int hidden=Draw(block,1,"");
+                Console.WriteLine($"GPU axial {gpu.Samples}x side {direction} solid {plain}, lit {bright}, hidden {hidden}.");
+                Check(plain>100 && bright>plain+300 && hidden==0,"Missing axial flare or failed depth mask");
+            }
+        }
+        finally{clear->Release();block->Release();}
+    }
+    private static void TestPhoto(MotionBank bank,Performance data)
+    {
+        using var gpu=new GpuScene(data,device);
+        var clear=Occluder(1,1,false);
+        var blocked=Occluder(0,0,false);
+        try
+        {
+            int views=0,min=int.MaxValue;
+            var projection=Matrix4x4.CreatePerspectiveFieldOfView(.64f,1.5f,.06f,45);
+            foreach(Side side in Enum.GetValues<Side>())
+            {
+                // One paused instant. Orbit and roll the camera, turn the
+                // clone, reposition and tilt the pelvis without changing time.
+                var ride=StaffClock.Sample(bank.Staff!,18,side,6.3,-1,0,0);
+                var time=new PerformanceTime(Node.Stride,18,1,378,ride);
+                var k=ride.Prop;
+                for(int i=0;i<12;i++)
+                {
+                    var axis=Quaternion.CreateFromYawPitchRoll(i*.09f,.18f,-.22f);
+                    var root=Matrix4x4.CreateScale(1.08f)*Matrix4x4.CreateRotationY(.35f*i)*
+                        Matrix4x4.CreateTranslation(17.15f+i*.15f,-3.2f,9.6f);
+                    Vector3 centre=new(.15f,1.3f,.05f);
+                    Vector3 Local(Vector3 v)=>centre+Vector3.Transform(v,axis);
+                    var pose=new StagePose(time,root,Local(k.Left),Local(k.Right),i+1,centre,axis,Photo:true);
+                    var target=Vector3.Transform(Local(k.Offset),root);
+                    var view=Matrix4x4.CreateLookAt(target+new Vector3(MathF.Cos(i*.72f)*3.65f,
+                        .55f*MathF.Sin(i),MathF.Sin(i*.72f)*3.65f),target,Vector3.UnitY)*Matrix4x4.CreateRotationZ(i*.12f);
+                    Check(gpu.Draw(context,clear,pose,view,projection,720,480,view*projection)!=0 &&
+                        gpu.HasSolid && gpu.HasMarkers && Vector3.Distance(gpu.FirstPoint,target)<.000035f,
+                        "Paused GPose broke the seat in an orbit");
+                    Check(gpu.WindBatches==1 && gpu.WindInstances is >25 and <StaffLight.Capacity,
+                        "Expected a single wind batch");
+                    int visible=Pixels(gpu,i is 0 or 7?$"photo-{side}-{i}":"");
+                    min=Math.Min(min,visible);
+                    Check(visible>130 && gpu.Draw(context,blocked,pose,view,projection,720,480,view*projection)!=0 &&
+                        Pixels(gpu,"")==0,"GPose orbit / occlusion");
+                    views++;
+                }
+            }
+            Console.WriteLine($"OK GPose WARP: {views} frozen orbit views, minimum {min} visible, all hidden behind depth.");
+        }
+        finally{clear->Release();blocked->Release();}
+    }
+
     public static void Main(string[] args)
     {
         folder=Path.GetFullPath(args[0]);Directory.CreateDirectory(folder);
@@ -113,7 +239,9 @@ internal static unsafe class Program
         ID3D11Device* local=null;ID3D11DeviceContext* dx=null;
         Marshal.ThrowExceptionForHR(DirectX.D3D11CreateDevice(null,D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP,default,0,null,0,7,&local,null,&dx));
         device=local;context=dx;
-        try{Test(data);}
+        var bank=new MotionBank(Catalog.Gilberta);
+        var show=new Performance(bank);
+        try{PropHostChecks.Test(data,show,folder);Test(data);TestPropHandoff(data);TestFlight(bank,show);TestViewport(bank,show);TestSceneHandoff(bank,show);TestPhoto(bank,show);TestAxial(bank,show,true);TestAxial(bank,show,false);}
         finally{context->Release();device->Release();}
         using var audio=new CueAudio();
         for(int i=0;i<3;i++)
@@ -131,6 +259,23 @@ internal static unsafe class Program
                 audio.Gain(0);audio.Stop();audio.Stop();
                 t=t with{Frame=t.Frame+21.5f};
             }
+        }
+        var ride=bank.Staff![Side.Right];
+        var sample=ride.Body.At(1,Foot.Peet);
+        var glide=new StaffFrame(1,Side.Right,1,-1,sample,sample,0,1,1,0,0,ride.At(sample));
+        var time=new PerformanceTime(Node.Stride,1,1,60,glide);
+        var sound=new AudioCue(show.Sounds[0].Start,new byte[show.Sounds[0].Pcm.Length]);
+        var player=new CuePlayer(show);
+        for(int pass=1;pass<=3;pass++)
+        {
+            var stamp=time with{Cycle=pass};
+            var heard=player.Read(stamp,true);
+            Check(heard.Sound==0 && heard.SkipBytes>0,"flight bed repeat");
+            audio.Play(sound,heard.SkipBytes,.06f);
+            Check(player.Read(stamp,false).Stop,"flight background");
+            audio.Stop();
+            Check(player.Read(stamp with{Frame=104},true).Resumed,"return to flight sound");
+            Check(player.Read(stamp with{Frame=136,Staff=glide with{Release=.48f}},true).Stop,"late flight sound");
         }
         Console.WriteLine("OK WARP, native/reversed depth, resize, cancellation and audio device lifecycle.");
     }

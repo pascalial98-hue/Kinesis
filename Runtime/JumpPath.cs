@@ -39,7 +39,7 @@ internal sealed class JumpLibrary
         for(int i=0;i<2;i++)
         {
             string suffix=i==0?"_r":"_l";
-            launches[0,i]=Read("jump_idle"+suffix,0,85);
+            launches[0,i]=Read("jump_idle"+suffix,0,kit.IdleJumpFrames);
             launches[1,i]=launches[2,i]=Read("jump_run"+suffix,2,85);
             launches[3,i]=Read("jump_sprint"+suffix,3,85);
             falls[i]=Read("fall"+suffix,0,91);

@@ -7,6 +7,7 @@ namespace Kinesis;
 internal sealed class AnimationGraph(MotionBank bank)
 {
     private readonly IntentTracker intent=new();
+    private readonly StaffClock? glide=bank.Staff is {} tracks?new(tracks):null;
     private readonly StrideClock stride=new();
     private readonly JumpPath jump=new(bank.Jumps);
     private readonly BodyWarp warp=new();
@@ -46,7 +47,7 @@ internal sealed class AnimationGraph(MotionBank bank)
 
     internal void Clear()
     {
-        jump.Clear();facing=default;cycle=0;performanceTime=0;
+        glide?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
         turnKey=sidePivot=StrideKey.None;lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
         lead=brakingFrom=0;
@@ -55,6 +56,19 @@ internal sealed class AnimationGraph(MotionBank bank)
     }
 
     internal AnimationFrame Tick(in FrameInput f,Settings opt,PlantHint foot)
+    {
+        var frame=TickGround(f,opt,foot);
+        if(glide==null)return frame;
+        if(!frame.Active || frame.State.Group==Branch.Jump || f.Jump.Known ||
+            !opt.Transitions || (opt.Profile??MotionProfile.Authored)!=MotionProfile.Authored)
+        {
+            glide.Clear();
+            return frame;
+        }
+        return frame with {Staff=glide.Advance(frame)};
+    }
+
+    private AnimationFrame TickGround(in FrameInput f,Settings opt,PlantHint foot)
     {
         var profile=opt.Profile??MotionProfile.Authored;
         if(profile.StockOnly)opt=opt with{Transitions=false,Turns=false,AutoPaw=false};
@@ -373,6 +387,9 @@ internal sealed class AnimationGraph(MotionBank bank)
             if(clock<length && !shortRecovery)return default;
             if(demo)return new(Node.Idle,Gait.Idle,Change.Finish);
             if(p.PawLoop)return Performance(p);
+            // Gilberta's brake recovers to her standing pose. She enters
+            // repose only after the normal delay, never via the paw shortcut.
+            if(sprint && bank.Kit.Rest==RestStyle.Repose)return new(Node.Idle,Gait.Idle,Change.Finish);
             if(sprint && opt.BuiltInIdle)
                 return new(opt.AutoPaw?Node.Story:Node.Idle,Gait.Idle,Change.SkipJump);
             if(sprint)return new(Node.PawHold,Gait.Idle,Change.SkipJump);
@@ -461,9 +478,7 @@ internal sealed class AnimationGraph(MotionBank bank)
             case Node.Pivot:
             case Node.TurnStart:
             case Node.TurnStand:
-                var type=key.Node==Node.TurnStand?ActionKey.IdlePivot:
-                    key.Node==Node.TurnStart?key.Gait==Gait.Sprint?ActionKey.SprintStart:ActionKey.WalkStart:
-                    key.Gait==Gait.Run?ActionKey.RunPivot:key.Gait==Gait.Sprint?ActionKey.SprintPivot:ActionKey.WalkPivot;
+                var type=TurnBank.Kind(key);
                 pivot=bank.Turns.Get(type,side);action=pivot.Clip;
                 sourceRate=type switch {ActionKey.WalkPivot or ActionKey.WalkStart=>1.68f,ActionKey.SprintStart=>1.16f,
                     ActionKey.IdlePivot=>2.18f,_=>1};
@@ -481,7 +496,7 @@ internal sealed class AnimationGraph(MotionBank bank)
                 break;
             case Node.Brake:
                 action=bank.Pair(key.Gait,Gait.Idle,side);
-                skipJump=key.Gait==Gait.Sprint && !demo;
+                skipJump=key.Gait==Gait.Sprint && !demo && bank.Kit.Rest==RestStyle.Paw;
                 earlyJoin=f.Binding.Paw?0:-1;
                 entryGain=demo?1:Math.Clamp(observedSpeed/key.Gait.Nominal(),.38f,1);
                 Stops++;

@@ -2,7 +2,7 @@
 
 Kinesis is an independent movement and idle system for the CN build of Dalamud. Original code and modifications © 2026 pascalial98-hue. Kinesis code is distributed under the GNU Affero General Public License, version 3 or later. See [LICENSE.txt](LICENSE.txt). It is provided without warranty.
 
-Kinesis grew out of SweetPie Motion 5.5.1.0. It embeds motion banks, separates the performance timeline from game idle events, uses local rendering and audio, and leaves footstep playback to the game.
+Kinesis grew out of SweetPie Motion 5.5.1.0. It embeds motion banks, separates the performance timeline from game idle events, uses local rendering and audio, and leaves ground footstep playback to the game. During the staff ride it suppresses recognized footsteps of the local airborne character.
 
 ## Terrain adaptation
 
@@ -14,8 +14,8 @@ On 2026-12-20 Kinesis added checks for compatible bodies, per-kit visual height 
 
 ## Media
 
-Kelubi (小刻) and related character artwork, source motion, performance audio and prop designs are from *Arknights: Endfield* (HYPERGRYPH and the respective rights holders). FINAL FANTASY XIV and its associated marks belong to SQUARE ENIX. The code licence does not grant rights to third-party material, including the media in the Kelubi runtime data, the character art in the panel atlas and the corresponding previews. This fan project is unaffiliated with the original developers.
+Kelubi (小刻), Gilberta (洁尔佩塔), the preview silhouette and related character artwork, source motion, performance audio and prop designs are from *Arknights: Endfield* (HYPERGRYPH and the respective rights holders). FINAL FANTASY XIV and its associated marks belong to SQUARE ENIX. The code licence does not grant rights to third-party material, including the media in both runtime sets, the character art in the panel atlas and the corresponding previews. This fan project is unaffiliated with the original developers.
 
-代码许可仅适用于代码。小刻相关素材及图像归各自权利人所有。本项目为非官方作品。
+代码许可仅适用于代码。小刻、洁尔佩塔及预告剪影等相关素材与图像归各自权利人所有。本项目为非官方作品。
 
 Source and versioned releases are available at [pascalial98-hue/Kinesis](https://github.com/pascalial98-hue/Kinesis).

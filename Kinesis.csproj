@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows7.0</TargetFramework>
-    <Version>0.2.5.1</Version>
-    <FileVersion>0.2.5.1</FileVersion>
+    <Version>0.3.0.4</Version>
+    <FileVersion>0.3.0.4</FileVersion>
     <PlatformTarget>x64</PlatformTarget>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -20,8 +20,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Runtime/*.cs;Adapter/*.cs;Library/*.cs;Stage/*.cs;Review/*.cs"/>
-    <EmbeddedResource Include="Assets/Kelubi/Contact20.bin;Assets/Kelubi/Direction.gz;Assets/Kelubi/Jump51.gz;Assets/Kelubi/Motion22.gz;Assets/Kelubi/Paw2.gz;Assets/Kelubi/Performance.gz;Assets/Kelubi/PivotTracks.bin;Assets/Kelubi/SideWalk.gz;Assets/Kelubi/Turns25.gz" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Review/ScenePS.cso;Review/SceneVS.cso" LogicalName="Kinesis.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/Kelubi/Contact20.bin;Assets/Kelubi/Direction.gz;Assets/Kelubi/Jump51.gz;Assets/Kelubi/Motion22.gz;Assets/Kelubi/Paw2.gz;Assets/Kelubi/Performance.gz;Assets/Kelubi/PivotTracks.bin;Assets/Kelubi/Scene.gz;Assets/Kelubi/SideWalk.gz;Assets/Kelubi/Turns25.gz" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/Gilberta/Contact20.bin;Assets/Gilberta/Direction.gz;Assets/Gilberta/Glide.gz;Assets/Gilberta/Jump51.gz;Assets/Gilberta/Motion22.gz;Assets/Gilberta/Paw2.gz;Assets/Gilberta/Performance.gz;Assets/Gilberta/PivotTracks.bin;Assets/Gilberta/Scene.gz;Assets/Gilberta/SideWalk.gz;Assets/Gilberta/Turns25.gz" LogicalName="Kinesis.Assets.Gilberta.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Review/ScenePS.cso;Review/SceneResolve.cso;Review/SceneSingle.cso;Review/SceneVS.cso" LogicalName="Kinesis.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Skin/Atlas.png" LogicalName="Kinesis.Skin.%(Filename)%(Extension)" />
     <Reference Include="Dalamud;Dalamud.Bindings.ImGui;FFXIVClientStructs;InteropGenerator.Runtime;Lumina;Lumina.Excel;TerraFX.Interop.Windows">
       <HintPath>$(DalamudLibPath)\%(Identity).dll</HintPath>

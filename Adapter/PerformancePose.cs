@@ -8,11 +8,39 @@ namespace Kinesis;
 
 internal sealed unsafe partial class LocalAnimation
 {
-    private readonly FaceLayer face;
-    private readonly BonePose[] faceInput;
-    private readonly Vector3[] faceScale;
+    private FaceLayer face;
+    private BonePose[] faceInput;
+    private Vector3[] faceScale;
     private int leftWrist,rightWrist;
     private StagePose shot;
+    private Vector3 photoTrim;
+    internal bool PhotoApplied
+    {
+        get { lock(gate)return active && !faulted && !disposed && queued.Photo.Valid && lastPose!=0 && applied==ticket; }
+    }
+
+    // A frozen copy may no longer schedule an animation callback. Keep the
+    // already-evaluated frame, but follow the current root and edited grip
+    // transforms for the renderer. Never request writable bones while held.
+    internal bool HoldPhoto(nint actor,CharacterBase* model)
+    {
+        lock(gate)
+        {
+            if(!active || faulted || disposed || !queued.Photo.Valid || lastPose==0 ||
+               actor!=queued.Player || model==null || (nint)model!=queued.Draw || (nint)model->Skeleton!=queued.Skeleton ||
+               !mapValid || model->Skeleton==null)return false;
+            var sk=model->Skeleton;
+            if(sk->PartialSkeletonCount is 0 or >64 || sk->PartialSkeletons==null)return false;
+            var pose=sk->PartialSkeletons[0].GetHavokPose(0);
+            if(pose==null || (nint)pose!=previousPose || pose->Skeleton==null || (nint)pose->Skeleton!=mapped ||
+               pose->Skeleton->Bones.Length!=mappedCount || (nint)pose->Skeleton->Bones.Data!=bones ||
+               pose->ModelPose.Length<mappedCount || pose->ModelPose.Data==null)return false;
+            applied=ticket;
+            if(shot.Time.Valid)shot=Capture(shot.Time,model,pose,Midlander.Ratio(queued.Body),photoTrim);
+            Volatile.Write(ref lastPose,Stopwatch.GetTimestamp());
+            return true;
+        }
+    }
     internal bool FaceReady=>face.Ready;
     internal StagePose PerformancePose()
     {
@@ -52,6 +80,16 @@ internal sealed unsafe partial class LocalAnimation
         var left=Read(leftWrist);var right=Read(rightWrist);
         if(!(left.LengthSquared()<64 && right.LengthSquared()<64))return default;
         var root=Matrix4x4.CreateScale(scale)*Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q))*Matrix4x4.CreateTranslation(pos);
-        return StagePose.ForBody(t,root,left,right,Stopwatch.GetTimestamp(),ratio,trim);
+        var result=StagePose.ForBody(t,root,left,right,Stopwatch.GetTimestamp(),ratio,trim);
+        if(!t.Staff.Active)return result with {Photo=queued.Photo.Valid};
+        // Read the live pelvis after the combined body commit. This includes
+        // yaw, the torso lean, optional body scaling and the user's height trim.
+        var seat=indices[1];
+        if(seat<=0 || seat>=pose->ModelPose.Length || !(ratio>.1f))return default;
+        var centre=Read(seat);
+        var rot=data[seat].Rotation;
+        Quaternion rotation=new(rot.X,rot.Y,rot.Z,rot.W);
+        if(!(centre.LengthSquared()<36 && rotation.LengthSquared() is >.91f and <1.09f))return default;
+        return result with {Seat=(centre-trim)/ratio,Pelvis=Quaternion.Normalize(rotation),Photo=queued.Photo.Valid};
     }
 }

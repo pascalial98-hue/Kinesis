@@ -8,6 +8,7 @@ namespace Kinesis;
 internal sealed class PosePipeline(MotionBank bank)
 {
     private readonly PoseTransition transition=new(bank);
+    private readonly StaffLayer? ride=bank.Staff==null?null:new(bank);
     private Quaternion lastParent;
     private readonly ContactFit contact=new(bank);
     private readonly SpineLead spine=new(bank);
@@ -21,7 +22,7 @@ internal sealed class PosePipeline(MotionBank bank)
     internal PlantHint Support{get;private set;}=PlantHint.Air;
     internal bool Blending=>transition.Active;
     internal float Grip=>contact.Grip;
-    internal void Reset(){lastParent=default;Support=PlantHint.Air;transition.Clear();contact.Clear();secondary.Clear();Weight.Clear();}
+    internal void Reset(){ride?.Reset();lastParent=default;Support=PlantHint.Air;transition.Clear();contact.Clear();secondary.Clear();Weight.Clear();}
 
     private void SampleTree(in PoseTree tree,ReadOnlySpan<BonePose> live,float advance,BonePose[] into)
     {
@@ -112,7 +113,7 @@ internal sealed class PosePipeline(MotionBank bank)
     }
 
     internal bool Evaluate(ReadOnlySpan<BonePose> live,in AnimationFrame frame,in Gains gains,
-        Quaternion parent,Vector2 measuredXZ,float scale)
+        Quaternion parent,Vector2 measuredXZ,float scale,bool inPlace=false)
     {
         if(!frame.Active || !frame.Input.Valid || live.Length!=Output.Length ||
            !(parent.LengthSquared() is >.92f and <1.08f) || !(scale is >.4f and <2.5f) ||
@@ -120,11 +121,23 @@ internal sealed class PosePipeline(MotionBank bank)
         { Reset();return false; }
         float dt=frame.Input.Dt;
         bool cut=transition.Entering(frame.State.Serial);
-        if(cut && frame.State.Group is Branch.Performance or Branch.Jump)transition.ReleaseContact(Weight.ContactSource(Output));
+        bool fromStaff=cut && ride is {Visible:true} && frame.State.Group==Branch.Jump;
+        if(fromStaff)
+        {
+            // The hidden ground graph can be in the middle of a pivot.
+            // A real jump must depart from the visible seat, not that graph.
+            ride!.Reset();
+            Weight.Clear();
+        }
+        else
+        {
+            ride?.Restore(Output);
+            if(cut && frame.State.Group is Branch.Performance or Branch.Jump)transition.ReleaseContact(Weight.ContactSource(Output));
+        }
         if(cut && frame.State.Group==Branch.Jump && lastParent.LengthSquared()>.9f)
         {
             var change=Quaternion.Normalize(Quaternion.Conjugate(parent)*lastParent);
-            transition.CarryBody(Weight.ContactSource(Output),change);
+            transition.CarryBody(Weight.ContactSource(Output),change,fromStaff);
         }
         lastParent=parent;
         SampleTree(frame.Tree,live,0,Output);
@@ -133,7 +146,7 @@ internal sealed class PosePipeline(MotionBank bank)
         {
             SampleTree(frame.Tree,live,PoseTransition.Ahead,ahead);
             if(cut)contact.Handoff(frame,Support,Output);
-            transition.Begin(frame,live,Output,ahead,Support.Pose,splice);
+            transition.Begin(frame,live,Output,ahead,Support.Pose,splice,fromStaff);
         }
         transition.Resolve(Output,dt,cut || splice);
         var warp=frame.Warp;
@@ -142,12 +155,18 @@ internal sealed class PosePipeline(MotionBank bank)
         // belongs exclusively to the conversion at the submission boundary.
         // Integrating IK in the live parent's local frame makes an old foot
         // correction swing around the actor when FF turns that parent.
-        var visual=warp.Authority>=1?Yaw(warp.Heading):
+        // The clone can have arbitrary pitch/roll. Only append a local
+        // remainder; never replace the photographer's parent transform.
+        var visual=inPlace?Quaternion.Normalize(basis*Yaw(Wrap(warp.Heading-frame.Input.RigYaw)*warp.Authority)):
+            warp.Authority>=1?Yaw(warp.Heading):
             warp.Authority>0?Quaternion.Normalize(Quaternion.Slerp(basis,Yaw(warp.Heading),warp.Authority)):basis;
         ref var waist=ref Output[0];
         waist.Offset+=Vector3.Transform(XZ(warp.WeightShift/scale),Quaternion.Conjugate(visual));
         spine.Apply(Output,warp.Look,warp.Lean);
-        if(frame.State.InAir)
+        // A stride preview has no physical trajectory to fit the feet to.
+        // A frozen foot constraint here would pull the clone off its mark.
+        if(inPlace && (frame.State.Group==Branch.Travelling || frame.State.Turning))contact.Clear();
+        else if(frame.State.InAir)
         {
             contact.Clear();
             // During the native windup only, keep the departing pad
@@ -181,6 +200,14 @@ internal sealed class PosePipeline(MotionBank bank)
         }
         secondary.Apply(live,Output,Dirty,gains,frame);
         Weight.Apply(Output,Dirty,contact,features,frame,gains,basis,visual);
+        if(inPlace && frame.Staff.Active)
+        {
+            // Preserve free GPose root rotation, including pitch and roll.
+            var localRide=frame.Staff with {Heading=Wrap(frame.Staff.Heading-frame.Input.RigYaw)};
+            var localBody=Quaternion.Normalize(Quaternion.Conjugate(basis)*visual);
+            ride?.Apply(localRide,Output,Dirty,Quaternion.Identity,localBody,contact);
+        }
+        else ride?.Apply(frame.Staff,Output,Dirty,basis,visual,contact);
         for(int j=0;j<Output.Length;j++)
         {
             if(!Dirty[j])continue;

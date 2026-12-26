@@ -17,9 +17,16 @@ internal sealed class PoseTransition(MotionBank bank)
     // The previous visual yaw can be entirely different from the
     // native parent during a pivot. Transport the visible pelvis once
     // when yielding to a jump, without carrying the pivot's input.
-    internal void CarryBody(BonePose[] solved,Quaternion toLocal)
+    internal void CarryBody(BonePose[] solved,Quaternion toLocal,bool seated=false)
     {
         if(!ready)return;
+        if(seated)
+        {
+            // Solver history belongs to the hidden ground graph. Seed all
+            // owned joints with the displayed ride; discard its false speed.
+            solved.CopyTo(last,0);
+            interval=priorInterval=0;
+        }
         pelvis=new(Quaternion.Normalize(toLocal*solved[0].Rotation),
             Vector3.Transform(solved[0].Offset,toLocal));
         carry=true;
@@ -66,7 +73,7 @@ internal sealed class PoseTransition(MotionBank bank)
             last[j].Rotation=solved[j].Rotation;
         }
     }
-    internal void Begin(in AnimationFrame frame,ReadOnlySpan<BonePose> live,BonePose[] target,BonePose[] next,LegDescriptor prior=default,bool splice=false)
+    internal void Begin(in AnimationFrame frame,ReadOnlySpan<BonePose> live,BonePose[] target,BonePose[] next,LegDescriptor prior=default,bool splice=false,bool seated=false)
     {
         sideSplice=splice;
         float weight=splice?.146f:frame.Tree.JoinSeconds;
@@ -202,6 +209,7 @@ internal sealed class PoseTransition(MotionBank bank)
                     float turnAngle=Log(from.Rotation*Quaternion.Conjugate(dst.Rotation)).Length();
                     span=Math.Max(span,Math.Min(.248f,.081f*turnAngle));
                 }
+                if(seated)span=Math.Max(span,b.Index==1?.25f:.222f);
                 delta[j]=new(default,Limit(outgoing,secondary?5f:9f),default,Limit(v,1.2f),span);
             }
             else if(Forecast(b.Part))

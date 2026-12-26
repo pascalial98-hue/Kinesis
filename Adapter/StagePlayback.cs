@@ -13,13 +13,35 @@ public sealed unsafe partial class Plugin
     private int cueCount;
     private long audioRetryAt;
     private int audioErrors;
+    private PropSession? propSession;
+    private PropHost? propHost;
+    private void UpdateSceneProps(in AnimationFrame frame)
+    {
+        if(!frame.Active || !config.Enabled || frame.Input.Jump.Known){propSession?.Stop();return;}
+        bool warm=show.HasStaff && !frame.Staff.Active && frame.Input.Binding.Gait==Gait.Sprint &&
+            frame.Motion.MovingFor>=1 && frame.State.Node==Node.Stride && !frame.Input.Travel.Stop;
+        bool idle=bank.Kit==Catalog.First && config.Idle && frame.State.Node==Node.Story &&
+            frame.State.Group==Branch.Performance && frame.Input.Input==StrideKey.None &&
+            !frame.Input.AutoRun && !frame.Motion.Moving;
+        if(!warm && !idle && !(frame.Staff.Active && frame.Staff.Opacity>.002f))
+        {propSession?.Stop();return;}
+        propHost??=new(pi,log,show);
+        propSession??=new(propHost,show);
+        if(warm){propSession.Warm();return;}
+        var shot=visual.PerformancePose();
+        if(!shot.Time.Matches(frame) || shot.Photo!=inPhoto || idle && shot.Time.Cycle!=frame.Cycle)
+        {propSession.Stop();return;}
+        propSession.Tick(shot,Environment.TickCount64,idle?PerformanceTime.At(frame):default);
+    }
     private void StopShow()
     {
+        propSession?.Stop();
         loggedCycle=0;loggedSession=0;cues.Reset();voice?.Stop();lastScene=0;
     }
     private void DisposeShow()
     {
-        StopShow();voice?.Dispose();voice=null;
+        StopShow();propSession=null;propHost?.Dispose();propHost=null;
+        voice?.Dispose();voice=null;
         if(warming is {} task)
         {
             _=task.ContinueWith(t=>{ if(t.IsCompletedSuccessfully)t.Result.Dispose();else _=t.Exception; },TaskScheduler.Default);
@@ -37,12 +59,12 @@ public sealed unsafe partial class Plugin
         if(audioErrors<=3)log.Warning(error,$"Kinesis local idle audio unavailable. Retrying in {wait}s. Game audio is unchanged.");
     }
 
-    private float PrepareAudio()
+    private float PrepareAudio(float envelope=1)
     {
         if(silent && Environment.TickCount64<audioRetryAt)return 0;
         try
         {
-            float gain=StageGain();
+            float gain=StageGain()*envelope;
             if(gain<=0)
             {
                 voice?.Stop();cues.Suspend();
@@ -64,13 +86,18 @@ public sealed unsafe partial class Plugin
 
     private void UpdateShow(in AnimationFrame frame)
     {
-        if(!config.Idle || !config.Enabled || frame.State.Group!=Branch.Performance || frame.Input.Input!=StrideKey.None ||
-           frame.Input.Jump.Known || frame.Input.AutoRun || frame.Motion.Moving)
+        UpdateSceneProps(frame);
+        bool flying=frame.Staff.Active;
+        if(!config.Enabled || frame.Input.Jump.Known ||
+           (!flying && (!config.Idle || frame.State.Group!=Branch.Performance || frame.Input.Input!=StrideKey.None ||
+            frame.Input.AutoRun || frame.Motion.Moving)))
         {if(lastScene!=0)StopShow();return;}
-        float gain=PrepareAudio();
+        // Gilberta has no idle voice. Flight effects have their own timing
+        // and follow the same game and foreground gates as local performances.
+        float gain=flying?PrepareAudio(frame.Staff.Volume):show.HasStaff?0:PrepareAudio();
         var shot=visual.PerformancePose();
         var t=shot.Time;
-        if(!t.Valid || t.Serial!=frame.State.Serial || t.Node!=frame.State.Node)
+        if(!t.Matches(frame))
         {
             if(lastScene!=0 && Stopwatch.GetElapsedTime(lastScene).TotalMilliseconds>135)StopShow();
             return;
@@ -79,7 +106,7 @@ public sealed unsafe partial class Plugin
         if(t.Cycle!=loggedCycle || t.Serial!=loggedSession)
         {
             loggedSession=t.Serial;loggedCycle=t.Cycle;cueCount=0;
-            log.Information($"Kinesis idle {t.Node} session={t.Serial} cycle={t.Cycle}, face={visual.FaceReady}.");
+            log.Information($"Kinesis stage {t.Node} staff={flying} session={t.Serial} cycle={t.Cycle}, face={visual.FaceReady}.");
         }
         var tick=cues.Read(t,gain>0 && voice!=null);
         try

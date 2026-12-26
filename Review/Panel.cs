@@ -27,7 +27,8 @@ public sealed unsafe partial class Plugin
     {
         bool story=current.State.Node==Node.Story;
         int cycle=story?current.Cycle:0;
-        float phase=story?current.Tree.Action.Seconds/108.5f:0;
+        float phase=story?current.Tree.Action.Seconds/bank.Theatre.Story.Duration:0;
+        if(loadingKit || kitNotice!=null)return new(loadingKit?"正在加载套装":kitNotice!,0,0,false);
         return new(failed?"已退回游戏动作":state,cycle,phase,
             config.Enabled && !failed && !other && visual.RecentRig,silent,graphicsFailure,story&&!visual.FaceReady);
     }
@@ -35,7 +36,7 @@ public sealed unsafe partial class Plugin
     private void Draw()
     {
         if(disposed)return;
-        if(config.Enabled && !failed && !other && config.Idle)DrawStage();
+        if(config.Enabled && !failed && !other && (config.Idle || current.Staff.Active || show.HasStaff && gpu==null))DrawStage();
         if(!panel)return;
         if(gui.GameUiHidden){FlushChoice();return;}
         if(panelUnavailable){StandardPanel();return;}
@@ -66,13 +67,22 @@ public sealed unsafe partial class Plugin
                 bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle;
                 ImGui.Checkbox("全局开关",ref enabled);
                 var next=before with {Enabled=enabled};
-                if(!next.ShowTheme)
+                if(enabled && !before.Loading)
                 {
-                    if(enabled && ImGui.Button("选择小刻"))next=next with {Chosen=true};
+                    if((!before.Chosen || before.Gilberta) && ImGui.Button("选择小刻"))
+                        next=next with {Chosen=true,Gilberta=false};
+                    if((!before.Chosen || !before.Gilberta) && ImGui.Button("选择洁尔佩塔"))
+                        next=next with {Chosen=true,Gilberta=true};
+                }
+                if(!next.ShowTheme || before.Loading || next!=before)
+                {
                     Accept(before,next,false);
                     menu.Open(Presentation());
+                    if(loadingKit || kitNotice!=null)ImGui.TextUnformatted(Activity().Status);
                     return;
                 }
+                ImGui.TextUnformatted(bank.Kit.Title);
+                if(before.Gilberta)ImGui.TextUnformatted("连续疾跑 3 秒后乘杖飞行");
                 if(!menu.InKit)menu.Open(next);
                 float delay=config.IdleSeconds,height=before.Height;
                 int volume=config.Volume;
@@ -86,11 +96,11 @@ public sealed unsafe partial class Plugin
                     if(idle)
                     {
                         ImGui.SliderFloat("站立等待",ref delay,1,15,"%.1f 秒");
-                        ImGui.SliderInt("演出音量",ref volume,0,100,"%d%%");
                     }
+                    if(idle || before.Gilberta)ImGui.SliderInt(before.Gilberta?"飞行音量":"演出音量",ref volume,0,100,"%d%%");
                 }
                 finally{ImGui.EndDisabled();}
-                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height)),ImGui.IsAnyItemActive());
+                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height),before.Gilberta),ImGui.IsAnyItemActive());
                 ImGui.TextUnformatted(Activity().Status);
             }
         }

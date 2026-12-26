@@ -2,12 +2,12 @@
   "Author": "pascalial98-hue",
   "Name": "Kinesis · 律动",
   "InternalName": "Kinesis",
-  "AssemblyVersion": "0.2.5.1",
+  "AssemblyVersion": "0.3.0.4",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
-  "Punchline": "为本机角色切换移动与待机动作套装。输入 /kinesis 打开套装库。",
-  "Description": "内置「小刻 · Kelubi」，适用于 Midlander 系兼容骨架。包含站立、步行、慢跑、疾跑、折返、跳跃、地面 IK 和循环待机演出。无需外部动作模组或 C+。\n\n左下角控制整个动作系统。惯性移动会在非战斗收步和折返时短暂延续或延后移动输入，可在套装内关闭。请先停用 Kinesis 开发版和旧动作控制器。\n\nOpen /kinesis to configure movement, idle performances and visual height. Inertia affects movement timing outside combat. Chinese UI.",
+  "Punchline": "小刻与洁尔佩塔两套移动、待机动作。输入 /kinesis 切换套装。",
+  "Description": "内置「小刻 · Kelubi」与「洁尔佩塔 · Gilberta」，适用于 Midlander 系兼容骨架。洁尔佩塔连续疾跑 3 秒后乘杖飞行，停步或结束疾跑时离杖。乘杖仅改变本机显示。两套动作均可在集体动作模式（GPose）中接续。\n\n无需外部动作模组、C+ 或 Penumbra。启用惯性移动时，非战斗收步和折返会短暂延续或延后移动输入，可在套装内关闭。请先停用同名开发版和旧动作控制器。\n\nOpen /kinesis and select Kelubi or Gilberta. Inertia affects movement timing outside combat. Chinese UI.",
   "Tags": [
     "movement",
     "animation",
@@ -16,11 +16,14 @@
     "移动",
     "待机",
     "小刻",
-    "Kelubi"
+    "Kelubi",
+    "洁尔佩塔",
+    "Gilberta"
   ],
-  "Changelog": "0.2.5.1 · 小刻移动、跳跃和待机时保留游戏原生发型与衣摆物理。改善移速变化时起步、折返和疾跑转慢跑后的步频，减少头几步忽快忽慢。",
+  "Changelog": "0.3.0.4 · 新增洁尔佩塔套装，包含专属待机、疾跑起步和乘杖飞行。两套动作现可在 GPose 中接续。法杖和小刻的罐头、刀具等道具可通过 Penumbra 临时加载，未安装或加载失败时自动切回插件绘制。套装库新增第三张预告卡。",
   "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
   "ImageUrls": [
+    "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/gilberta.png",
     "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/kelubi.png",
     "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/library.png",
     "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/paused.png"

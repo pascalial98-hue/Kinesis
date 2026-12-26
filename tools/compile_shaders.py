@@ -15,9 +15,9 @@ def dump(blob):
  get=lambda k,d:C.WINFUNCTYPE(d,P)(obj[k])(blob)
  try:return C.string_at(get(3,P),get(4,C.c_size_t))
  finally:get(2,W.ULONG)
-for tag in ['VS','PS']:
+for tag in ['VS','PS','Resolve','Single']:
  binary=P();error=P()
- hr=compile_shader(source,len(source),b'scene.hlsl',None,None,tag.encode(),(tag.lower()+'_5_0').encode(),(1<<11)|(1<<15),0,C.byref(binary),C.byref(error))
+ hr=compile_shader(source,len(source),b'scene.hlsl',None,None,tag.encode(),b'vs_5_0' if tag=='VS' else b'ps_5_0',(1<<11)|(1<<15),0,C.byref(binary),C.byref(error))
  if error.value:print(dump(error).decode())
  if hr<0:raise ValueError(hr)
  result=dump(binary)

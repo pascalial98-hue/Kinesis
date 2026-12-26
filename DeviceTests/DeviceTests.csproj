@@ -10,9 +10,10 @@
  <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
 </PropertyGroup>
 <ItemGroup>
- <Compile Include="../Runtime/*.cs;../Library/*.cs;../Stage/*.cs;../Review/GpuScene.cs;../Adapter/CueAudio.cs"/>
+ <Compile Include="../Runtime/*.cs;../Library/*.cs;../Stage/*.cs;../Review/GpuScene.cs;../Adapter/CueAudio.cs;../Adapter/PropHost.cs;../Adapter/PropFiles.cs"/>
  <EmbeddedResource Include="../Review/*.cso" LogicalName="Kinesis.%(Filename)%(Extension)"/>
  <EmbeddedResource Include="../Assets/Kelubi/*" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)"/>
+ <EmbeddedResource Include="../Assets/Gilberta/*" LogicalName="Kinesis.Assets.Gilberta.%(Filename)%(Extension)"/>
  <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)\TerraFX.Interop.Windows.dll</HintPath></Reference>
 </ItemGroup>
 </Project>

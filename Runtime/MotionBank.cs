@@ -9,11 +9,11 @@ internal enum Foot : byte { Peet }
 internal enum Side : byte { Right, Left }
 internal enum Part : byte { Core, Leg, Hair, Ears, Tail, Garment }
 
-internal readonly record struct Joint(byte Index, string Name, string Parent, Part Part)
+internal readonly record struct Joint(byte Index, string Name, string Parent, Part Part, bool Live=false)
 {
     // Indices here belong to the motion bank. Native skeleton indices vary by rig.
     // Keep these tracks in the clip format, but never drive the host's simulation.
-    internal bool NativePhysics => Part is Part.Hair or Part.Garment;
+    internal bool NativePhysics => Live || Part is Part.Hair or Part.Garment;
 
     internal static Part Group(int index) => index switch
     {
@@ -51,7 +51,7 @@ internal sealed class Clip
     internal readonly Quaternion[][] Rotations = new Quaternion[1][];
     internal float Duration => (Frames - 1) / 60f;
 
-    internal Clip(BinaryReader reader, int stride, bool stage=false)
+    internal Clip(BinaryReader reader, int stride, bool stage=false, bool ride=false)
     {
         Name = reader.ReadString();
         Stride = stride;
@@ -67,8 +67,8 @@ internal sealed class Clip
             for (int i = 0; i < Frames; ++i)
             {
                 var waist = V3(reader); var hair = V3(reader);
-                if (!(waist.Y is > .4f and < 1.19f && waist.Length() < 1.25f &&
-                    Math.Abs(waist.X) < .30f && Math.Abs(waist.Z) < (stage?.40f:.33f) && hair.Length() < .14f))
+                if (!(waist.Y>.4f && waist.Y<(ride?1.74f:1.19f) && waist.Length()<(ride?1.8f:1.25f) &&
+                    Math.Abs(waist.X) < (ride?.33f:.30f) && Math.Abs(waist.Z) < (stage?.40f:.33f) && hair.Length() < .14f))
                     throw new InvalidDataException(Name + " translation");
                 if (v == 0) { Waist[i] = waist; Lock[i] = hair; }
                 else if ((!stage && Vector3.DistanceSquared(waist, Waist[i]) > 1e-9f) ||
@@ -102,6 +102,7 @@ internal sealed class MotionBank
     private readonly Clip?[,,] byState = new Clip[4, 4, 2];
     internal readonly TurnBank Turns;
     internal readonly PawLibrary Theatre;
+    internal readonly StaffLibrary? Staff;
     internal Clip Paw => Clips["paw_hold"];
     internal Clip Lead => Clips["run_start"];
     internal Clip Cycle(Gait gait) => loops[(int)gait];
@@ -127,6 +128,7 @@ internal sealed class MotionBank
         Joints = new Joint[82];
         Turns=new(Kit,Joints.Length);
         Theatre=new(Kit,Joints.Length);Directions=new(Kit,Joints.Length);
+        if(Kit.Staff)Staff=new(Kit,Joints.Length);
         var used = new HashSet<string>();
         var channels=new HashSet<byte>();
         for (int j = 0; j < Joints.Length; ++j)
@@ -135,13 +137,15 @@ internal sealed class MotionBank
             var bone = reader.ReadString(); var parent = reader.ReadString();
             if (idx is 0 or 51 or > 104 || !channels.Add(idx) || !used.Add(bone) || bone is "n_root" or "j_ago" ||
                 parent.Length is < 2 or > 64) throw new InvalidDataException(bone);
-            Joints[j] = new(idx, bone, parent, Joint.Group(idx));
+            var part=Joint.Group(idx);
+            Joints[j] = new(idx,bone,parent,part,Live:Kit.HostTail && part==Part.Tail);
         }
         if (Joints[0].Index!=1 || Joints[0].Name!="n_hara" || Joints[0].Parent!="n_root" ||
             Joints[1].Index!=3 || Joints[1].Name!="j_kosi" || Joints[1].Parent!="n_hara" ||
             !Joints.Any(j=>j.Index==63 && j.Name=="j_kami_b")) throw new InvalidDataException("Pose channels");
         Posture=new(Joints);
-        var shoulders=fitShoulders?new ShoulderFit(Joints):null;
+        // The second set already has fitted shoulders and a two-hand grip solve.
+        var shoulders=fitShoulders && !Kit.FittedShoulders?new ShoulderFit(Joints):null;
         SideSteps=new(this,shoulders);Jumps=new(Kit,Joints.Length);
         if (reader.ReadUInt16() != 22) throw new InvalidDataException("Clip count");
         for (int i = 0; i < 22; ++i)

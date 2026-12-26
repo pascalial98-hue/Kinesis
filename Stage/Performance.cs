@@ -7,21 +7,43 @@ namespace Kinesis;
 
 // All times here are offsets into one 60 Hz timeline. Audio uses source
 // PCM samples, never a looping game sound event or a handle to another mod.
-internal readonly record struct PerformanceTime(Node Node,int Serial,int Cycle,float Frame)
+internal readonly record struct PerformanceTime(Node Node,int Serial,int Cycle,float Frame,StaffFrame Staff=default)
 {
-    internal bool Valid=>Node is Node.PawIntro or Node.Story && Frame>=0 && float.IsFinite(Frame);
-    internal bool Loop=>Node==Node.Story;
-    internal static PerformanceTime At(in AnimationFrame a) =>
-        a.State.Node is Node.PawIntro or Node.Story
+    internal bool Valid=>(Staff.Active || Node is Node.PawIntro or Node.Story) && Frame>=0 && float.IsFinite(Frame);
+    internal bool Loop=>!Staff.Active && Node==Node.Story;
+    internal bool VisibleScene=>Valid && (Loop || Staff.Active && Staff.Opacity>.002f);
+    internal bool Matches(in AnimationFrame a)=>Valid && (Staff.Active?
+        a.Staff.Active && Staff.Serial==a.Staff.Serial:
+        !a.Staff.Active && Serial==a.State.Serial && Node==a.State.Node);
+    internal static PerformanceTime At(in AnimationFrame a)
+    {
+        if(a.Staff.Active)
+        {
+            // The flying sound bed has a separate, longer period than the
+            // gliding pose. An underlying stride change never restarts it.
+            float frames=a.Staff.Age*60;
+            int pass=(int)Math.Max(0,(frames-8)/416);
+            return new(Node.Stride,a.Staff.Serial,pass+1,frames-pass*416,a.Staff);
+        }
+        return a.State.Node is Node.PawIntro or Node.Story
             ?new(a.State.Node,a.State.Serial,a.Cycle,a.Tree.Action.Seconds*60):default;
+    }
 }
 
 internal readonly record struct PortraitKey(Vector3 P,Quaternion Q);
 internal readonly record struct PortraitSection(bool Story,int Start,int Count,PortraitKey[] Keys);
 internal sealed record AudioCue(int Start,byte[] Pcm);
-internal sealed record Skin(string Name,int Width,int Height,int Channels,byte[] Pixels);
+// KM albedo and billboards use one raw level. The staff carries its full
+// original 2K BC chains (including the single-block levels below 4x4).
+internal enum Blocks : byte { Raw, Normal=5, Linear=7, Srgb=8 }
+internal sealed record Skin(string Name,int Width,int Height,int Channels,byte[] Pixels,Blocks Format=Blocks.Raw)
+{
+    internal int Levels=>Format==Blocks.Raw?1:12;
+    internal int Pitch(int level)=>Format==Blocks.Raw?Width*Channels:16*Math.Max(1,(Width>>level)/4);
+    internal int Bytes(int level)=>Pitch(level)*(Format==Blocks.Raw?Height:Math.Max(1,(Height>>level)/4));
+}
 internal readonly record struct MeshVertex(Vector3 Position,Vector3 Normal,Vector2 Uv);
-internal sealed record Geometry(string Name,int Texture,MeshVertex[] Vertices,ushort[] Indices);
+internal sealed record Geometry(string Name,int Texture,MeshVertex[] Vertices,ushort[] Indices,Vector4[]? Tangents=null);
 internal readonly record struct PropKey(Vector3 P,Quaternion Q,Vector3 Scale,float Alpha,Vector3 Left,Vector3 Right);
 internal sealed record Prop(int Mesh,int Start,PropKey[] Keys);
 internal readonly record struct BillboardKey(Vector3 P,float Angle,float Alpha,float Size);
@@ -38,6 +60,7 @@ internal sealed class Performance
     internal readonly Mark[] Marks;
     internal readonly int MaximumDraws;
     internal readonly int End;
+    internal readonly bool HasStaff;
     internal Performance(MotionBank bank)
     {
         End=bank.Theatre.Story.Frames-1;
@@ -71,7 +94,8 @@ internal sealed class Performance
             for(int i=0;i<all.Length;i++)all[i]=read();
             return all;
         }
-        Check(r.ReadUInt32()==0x3130534b);
+        HasStaff=bank.Staff!=null;
+        Check(r.ReadUInt32()==(HasStaff?0x3330534bu:0x3130534bu));
         Face=ArrayOf(128,()=>(Token(),Token()));
         Check(Face.All(b=>b.Name.StartsWith("j_f_",StringComparison.Ordinal)) &&
               Face.Select(b=>b.Name).Distinct().Count()==Face.Length);
@@ -91,6 +115,14 @@ internal sealed class Performance
         });
         Textures=ArrayOf(128,()=>{
             string n=Token();int w=Number(1,4096),h=Number(1,4096),c=r.ReadByte();
+            if(HasStaff && c is 5 or 7 or 8)
+            {
+                Check(w==2048 && h==2048);
+                var skin=new Skin(n,w,h,c==5?2:4,[],(Blocks)c);
+                int bytes=0;
+                for(int i=0;i<skin.Levels;i++)bytes+=skin.Bytes(i);
+                return skin with{Pixels=Block<byte>(bytes)};
+            }
             Check(c==4 || c==1);
             return new Skin(n,w,h,c,Block<byte>(checked(w*h*c)));
         });
@@ -101,8 +133,26 @@ internal sealed class Performance
             var i=Block<ushort>(ic);
             Check(ic%3==0 && i.All(x=>x<vc) && v.All(x=>x.Position.LengthSquared()<25 &&
                 x.Normal.LengthSquared() is >.98f and <1.02f && x.Uv.X is >=0 and <=1 && x.Uv.Y is >=0 and <=1));
-            return new Geometry(n,t,v,i);
+            var tangents=HasStaff?Block<Vector4>(vc):null;
+            if(tangents!=null)Check(tangents.All(b=>Math.Abs(b.W)==1 && b.LengthSquared() is >1.99f and <2.01f));
+            return new Geometry(n,t,v,i,tangents);
         });
+        if(HasStaff)
+        {
+            Check(Sounds.Length==1 && Sounds[0].Start==8 && Sounds[0].Pcm.Length==416*1600 &&
+                Models.Length==1 && Models[0].Name=="ferula" && Models[0].Texture==0 &&
+                Textures.Length==7 && Textures[0] is {Name:"ferula",Format:Blocks.Srgb} &&
+                Textures[1] is {Name:"normal",Format:Blocks.Normal} &&
+                Textures[2] is {Name:"finish",Format:Blocks.Linear} &&
+                Textures[3] is {Name:"emission",Format:Blocks.Srgb} &&
+                Textures[4] is {Name:"spark",Channels:1} && Textures[5] is {Name:"flow",Channels:1} &&
+                Textures[6] is {Name:"wisp",Channels:1} &&
+                Curves.Length==2 && !Curves[0].Story && Curves[1].Story &&
+                Curves[0].Count==bank.Theatre.Intro.Frames && Curves[1].Count==End+1 &&
+                stream.ReadByte()==-1);
+            Actors=[];Marks=[];MaximumDraws=StaffLight.Capacity;
+            return;
+        }
         Actors=ArrayOf(64,()=>{
             int mesh=Number(0,Models.Length-1),start=Number(0,End);
             var keys=Block<PropKey>(Number(2,End+1-start));
@@ -124,12 +174,13 @@ internal sealed class Performance
 
     internal bool SampleFace(PerformanceTime t,Span<PortraitKey> output)
     {
-        if(!t.Valid || output.Length<Face.Length)return false;
+        if(!t.Valid || t.Staff.Active || output.Length<Face.Length)return false;
         foreach(var s in Curves)
         {
             float f=t.Frame-s.Start;
-            if(s.Story!=t.Loop || f<=0 || f>=s.Count-1)continue;
-            int a=(int)f,b=a*Face.Length;
+            // The relaxed expression includes the endpoints of both clips.
+            if(s.Story!=t.Loop || (HasStaff?f<0 || f>s.Count-1:f<=0 || f>=s.Count-1))continue;
+            int a=Math.Min((int)f,s.Count-2),b=a*Face.Length;
             float w=f-a;
             for(int j=0;j<Face.Length;j++)
             {
@@ -155,7 +206,7 @@ internal sealed class CuePlayer(Performance show)
     internal readonly record struct Pulse(int Sound,int SkipBytes,bool Stop,bool Resumed=false,int Muted=-1);
     internal Pulse Read(PerformanceTime t,bool ready=true)
     {
-        bool changed=prior.Valid && (!t.Valid || prior.Serial!=t.Serial || prior.Cycle!=t.Cycle || prior.Node!=t.Node);
+        bool changed=prior.Valid && (!t.Valid || prior.Serial!=t.Serial || prior.Cycle!=t.Cycle || prior.Node!=t.Node || prior.Staff.Active!=t.Staff.Active);
         if(!t.Valid){Reset();return new(-1,0,changed);}
         float last=prior.Valid && !changed?prior.Frame:-1;
         if(t.Frame<last)t=prior;
@@ -163,7 +214,7 @@ internal sealed class CuePlayer(Performance show)
         if(changed)Suspend();
         // A gate can open in the middle of a cue, after a start that was
         // silent, or on the very same pose. Seek to that sample, once.
-        if(t.Loop)for(int j=show.Sounds.Length-1;j>=0;j--)
+        if(show.HasStaff?t.Staff.Active && t.Staff.Volume>0:t.Loop)for(int j=show.Sounds.Length-1;j>=0;j--)
         {
             var cue=show.Sounds[j];
             if(t.Frame<cue.Start)continue;

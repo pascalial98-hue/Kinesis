@@ -22,8 +22,9 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     internal readonly TerrainLayer Terrain;
     private readonly PoseEdits stage=new();
     private readonly object gate = new();
-    private readonly MotionBank bank;
-    private readonly PosePipeline mixer;
+    private MotionBank bank;
+    internal PhotoPlayback Photo {get;private set;}
+    private PosePipeline mixer;
     private readonly BonePose[] input;
     private readonly int[] indices;
     private readonly IPluginLog log;
@@ -36,7 +37,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     private long ticket, applied;
     private Request queued;
     private readonly record struct Request(nint Player, uint Entity, ushort Index, nint Draw, nint Skeleton, long Issued,
-        AnimationFrame Frame, Gains Gains, int Body, float HeightCm);
+        AnimationFrame Frame, Gains Gains, int Body, float HeightCm, PhotoOwner Photo,uint Zone);
 
     private long lastPose;
     internal bool RecentRig=>active && Available && Volatile.Read(ref lastPose)!=0 &&
@@ -50,13 +51,34 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     internal int MappedCount { get; private set; }
     internal LocalAnimation(MotionBank bank, Performance show, IPluginLog log)
     {
-        this.bank=bank;Terrain=new(log);
+        this.bank=bank;Terrain=new(log);Photo=new(bank);
         face=new(show);faceInput=new BonePose[face.Count];faceScale=new Vector3[face.Count];
         int[] watched=[1,5,6,46,29,30];
         for(int i=0;i<watched.Length;i++) probeIndex[i]=Array.FindIndex(bank.Joints,j=>j.Index==watched[i]); this.log=log;
         input=new BonePose[bank.Joints.Length];
         indices=new int[bank.Joints.Length];
         mixer=new(bank);
+    }
+
+    internal void Rebind(KitPlayer player)
+    {
+        // Allocate before dropping the previous mapping. Keep the single
+        // registered animation callback and the existing terrain tracker.
+        var body=new PosePipeline(player.Bank);
+        var nextPhoto=new PhotoPlayback(player.Bank);
+        var portrait=new FaceLayer(player.Show);
+        var nextInput=new BonePose[portrait.Count];
+        var scales=new Vector3[portrait.Count];
+        lock(gate)
+        {
+            Clear(true);
+            bank=player.Bank;
+            mixer=body;Photo=nextPhoto;
+            face=portrait;faceInput=nextInput;faceScale=scales;
+            leftWrist=rightWrist=0;
+            portraitSession=portraitCycle=portraitSamples=0;
+            applied=ticket;
+        }
     }
 
     internal bool Start(IGameInteropProvider interop, ISigScanner scanner)
@@ -86,16 +108,21 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     }
 
     internal void Submit(nint owner, uint entity, ushort index, CharacterBase* model,
-        AnimationFrame frame,Gains gains,int body,float heightCm,bool tracing=false)
+        AnimationFrame frame,Gains gains,int body,float heightCm,bool tracing=false,PhotoOwner photo=default,uint zone=0)
     {
         lock (gate)
         {
             if (disposed || faulted || model==null || model->Skeleton==null || !frame.Active || !Midlander.Supports(body))
             { active=false; mixer.Reset(); return; }
             queued=new(owner,entity,index,(nint)model,(nint)model->Skeleton,
-                Stopwatch.GetTimestamp(),frame,gains,body,heightCm);
+                Stopwatch.GetTimestamp(),frame,gains,body,heightCm,photo,zone);
             traceOn=tracing;ticket++; active=true;
         }
+    }
+
+    internal void ForgetPhoto()
+    {
+        lock(gate)Photo.Clear();
     }
 
     internal void Clear(bool modelChanged=false)
@@ -192,15 +219,23 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         var objects=mgr->Objects.IndexSorted;
         if(r.Index>=objects.Length) return false;
         var obj=objects[r.Index].Value;
+        bool copy=r.Photo.Valid;
+        if(copy!=FFXIVClientStructs.FFXIV.Client.Game.GameMain.IsInGPose())return false;
+        if(copy)
+        {
+            if(!PhotoActor.Matches(r.Photo,objects[0].Value,obj))return false;
+            terrain=false;
+        }
+        else if(r.Index!=0)return false;
         if(obj==null || (nint)obj!=r.Player || obj->EntityId!=r.Entity || obj->DrawObject==null ||
            (nint)obj->DrawObject!=r.Draw || !obj->DrawObject->IsVisible) return false;
         var model=(CharacterBase*)obj->DrawObject;
         float ratio=Midlander.Ratio(r.Body);
-        if(ratio==0 || model->GetModelType()!=CharacterBase.ModelType.Human || (int)((Human*)model)->RaceSexId!=r.Body ||
-           ((Character*)obj)->IsWeaponDrawn || ((Character*)obj)->IsJumping() && !r.Frame.Input.Jump.Known ||
+        if(ratio==0 || model->GetModelType()!=CharacterBase.ModelType.Human || (int)((Human*)model)->RaceSexId!=r.Body)return false;
+        if(!copy && (((Character*)obj)->IsWeaponDrawn || ((Character*)obj)->IsJumping() && !r.Frame.Input.Jump.Known ||
            ((Character*)obj)->Mode!=CharacterModes.Normal ||
            ((Character*)obj)->MoveController.MovementState!=MovementStateOptions.Normal ||
-           ((Character*)obj)->MoveController.IsSwimming)return false;
+           ((Character*)obj)->MoveController.IsSwimming))return false;
         var skeleton=model->Skeleton;
         if(skeleton==null || (nint)skeleton!=r.Skeleton || skeleton->PartialSkeletonCount is 0 or > 64 ||
            skeleton->PartialSkeletons==null) return false;
@@ -237,7 +272,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         input[0]=Midlander.ToSource(input[0],ratio);
         // Sample the native side pose only from this animation pass.
         // Unsupported motion that appeared after Update still vetoes it.
-        var bindings=GamePhase.Observe(model,r.Body,true);
+        var bindings=copy?default:GamePhase.Observe(model,r.Body,true);
         if(bindings.Blocked){mixer.Reset();Volatile.Write(ref lastPose,0);return false;}
         // The first launch control can appear between the two callbacks.
         // Yield this tick, but keep the last visible tangent for the jump.
@@ -249,7 +284,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         if(!(parent.LengthSquared() is >.91f and <1.09f))return false;
         var frame=r.Frame;
         var here=new Vector2(obj->Position.X,obj->Position.Z);
-        if(!mixer.Evaluate(input,frame,r.Gains,Quaternion.Normalize(parent),here,skeleton->Transform.Scale.Z))return false;
+        if(!mixer.Evaluate(input,frame,r.Gains,Quaternion.Normalize(parent),here,skeleton->Transform.Scale.Z,copy))return false;
         if(traceOn)
         {
             tracePhase=frame.Tree.Basis.Phase;
@@ -257,7 +292,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
             traceTarget=mixer.Grip;
         }
         mixer.StageBody(stage,indices,ratio);
-        if(terrain && !frame.State.InAir && !frame.Input.Jump.Known)
+        if(terrain && !frame.Staff.Active && !frame.State.InAir && !frame.Input.Jump.Known)
         {
             try{Terrain.Merge(obj,pose,local->Data,n,stage,mixer.Support.Height,TerrainGait.From(frame,mixer.Support));}
             catch(Exception e){Terrain.Fault(e);}
@@ -272,6 +307,10 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         if(!mergedFace)facial=ApplyPortrait(model,pose,timing);
         if(facial)NotePortrait(timing);
         shot=Capture(timing,model,pose,ratio,trim);
+        // Only bookmark a frame that reached the actual body. Dropped or
+        // vetoed requests must not turn into poses when the scene changes.
+        if(copy)photoTrim=trim;
+        else Photo.Remember(frame,new(r.Entity,r.Zone),Environment.TickCount64);
         if(traceOn)readBack=SampleModel(pose,model);
 
         Applications++;

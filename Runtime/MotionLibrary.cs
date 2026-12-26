@@ -14,6 +14,15 @@ internal sealed class PawLibrary
             ?? throw new FileNotFoundException("Paw2");
         using var stream=new GZipStream(blob,CompressionMode.Decompress);
         using var r=new BinaryReader(stream);
+        if(kit.Rest==RestStyle.Repose)
+        {
+            if(!r.ReadBytes(4).AsSpan().SequenceEqual("KI02"u8))throw new InvalidDataException("KI02");
+            Short=Intro=new(r,stride,true);Story=new(r,stride,true);
+            if(Intro.Name!="repose" || Intro.Frames!=106 || Story.Name!="story" || Story.Frames!=3759 ||
+                stream.ReadByte()!=-1)throw new InvalidDataException("Repose");
+            MotionProfile.CheckLoop(Story);
+            return;
+        }
         if(!r.ReadBytes(4).AsSpan().SequenceEqual("KI01"u8))throw new InvalidDataException("KI01");
 
         Short=new(r,stride,true);Intro=new(r,stride,true);Story=new(r,stride,true);
@@ -45,6 +54,13 @@ internal sealed class TurnBank
 {
     private readonly TurnClip[,] clips=new TurnClip[(int)ActionKey.RunPivot+1,2];
     internal TurnClip Get(ActionKey key,Side side)=>clips[(int)key,(int)side];
+    internal static ActionKey Kind(StateKey key)=>key.Node switch
+    {
+        Node.TurnStand=>ActionKey.IdlePivot,
+        Node.TurnStart=>key.Gait==Gait.Sprint?ActionKey.SprintStart:ActionKey.WalkStart,
+        Node.Pivot=>key.Gait==Gait.Run?ActionKey.RunPivot:key.Gait==Gait.Sprint?ActionKey.SprintPivot:ActionKey.WalkPivot,
+        _=>throw new ArgumentOutOfRangeException(nameof(key))
+    };
     internal TurnBank(MotionKit kit,int stride)
     {
         using var paths=new BinaryReader(kit.Open("PivotTracks.bin")

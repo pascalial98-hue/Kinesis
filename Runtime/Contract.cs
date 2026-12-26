@@ -153,9 +153,9 @@ internal readonly record struct DirectionPose(Clip? Curve,Clip? Grade,float Bend
 internal readonly record struct StridePose(Take Low,Take High,float Ratio,DirectionPose Direction,float Phase,float Rate,float Stretch);
 internal readonly record struct PoseTree(StridePose Basis,Take Action,Layers Mask,float JoinSeconds,
     Take BrakeLead=default,float BrakeWeight=0,RootSample Root=default,PoseSources Sources=default);
-internal readonly record struct Warp(float Heading,float Authority,float Look,Vector2 WeightShift,float Stride,float Impact,float Lean=0);
+internal readonly record struct Warp(float Heading,float Authority,float Look,Vector2 WeightShift,float Stride,float Impact,float Lean=0,float TurnLeft=0);
 internal readonly record struct AnimationFrame(StateKey State,Change Cause,float Age,PoseTree Tree,Warp Warp,
-    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0)
+    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0,StaffFrame Staff=default)
 {
     internal float ArcClock=>Age-SweepDelay;
     internal bool Active=>State.Node!=Node.Off;

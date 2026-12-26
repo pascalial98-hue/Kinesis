@@ -12,7 +12,7 @@ public sealed unsafe partial class Plugin
     private float loadingFor;
     private static readonly string[] RegionIds=Enum.GetNames<Zone>().Select(x=>"##kinesis-"+x).ToArray();
     private PanelPrefs Presentation()=>new(config.KitChosen,config.Enabled,config.InertialTravel,
-        config.Idle,config.IdleSeconds,config.Volume,config.HeightCm);
+        config.Idle,config.IdleSeconds,config.Volume,config.HeightCm,config.Kit==Catalog.GilbertaId,loadingKit);
 
     private void FlushChoice()
     {
@@ -30,6 +30,12 @@ public sealed unsafe partial class Plugin
     {
         if(after!=before)
         {
+            if(before.Gilberta!=after.Gilberta)
+            {
+                FlushChoice();
+                ChooseKit(after.Gilberta?Catalog.GilbertaId:Catalog.DefaultId);
+                return;
+            }
             config.KitChosen=after.Chosen;
             config.Enabled=after.Enabled;
             config.InertialTravel=after.Inertia;
@@ -120,6 +126,7 @@ public sealed unsafe partial class Plugin
                 }
                 Accept(before,prefs,dragging);
                 if(menu.Closed)ClosePanel();
+                prefs=Presentation();
                 menu.Advance(io.DeltaTime,prefs,over);
                 surface.Render(controls,origin,scale,menu,prefs,Activity(),focus);
                 if(!reportedSurface)

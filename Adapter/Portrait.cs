@@ -43,7 +43,7 @@ internal sealed unsafe partial class LocalAnimation
     }
     private bool ApplyPortrait(CharacterBase* model,hkaPose* body,PerformanceTime time)
     {
-        if(!time.Valid){face.Reset();return false;}
+        if(!time.Valid || time.Staff.Active){face.Reset();return false;}
         var sk=model->Skeleton;
         if(sk==null || sk->PartialSkeletons==null || sk->PartialSkeletonCount is <2 or >64)return false;
         int total=sk->PartialSkeletonCount;

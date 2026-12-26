@@ -1,6 +1,6 @@
 namespace Kinesis;
 
-// Presentation only. Navigation neither changes the active motion bank nor resets a performance.
+// The active theme follows the host's committed selection. Loading can be cancelled with master power.
 internal readonly record struct Slab(float X,float Y,float W,float H)
 {
     internal float Right=>X+W;
@@ -9,7 +9,7 @@ internal readonly record struct Slab(float X,float Y,float W,float H)
     internal Slab Shift(float dx,float dy)=>new(X+dx,Y+dy,W,H);
 }
 
-internal readonly record struct PanelPrefs(bool Chosen,bool Enabled,bool Inertia,bool Idle,float Delay,int Volume,float Height=0)
+internal readonly record struct PanelPrefs(bool Chosen,bool Enabled,bool Inertia,bool Idle,float Delay,int Volume,float Height=0,bool Gilberta=false,bool Loading=false)
 {
     // Pausing hides the theme without discarding the last explicit selection.
     internal bool ShowTheme=>Enabled && Chosen;
@@ -18,7 +18,7 @@ internal readonly record struct NowPlaying(string Status,int Cycle,float Phase,b
     bool LayerMissing=false,bool FaceMissing=false);
 internal enum Zone
 {
-    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,Count
+    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,PickGilberta,Count
 }
 
 internal sealed class PanelModel
@@ -27,15 +27,18 @@ internal sealed class PanelModel
     internal const float MaxHeight=HeightTrim.LimitCm;
     internal const float TrackMin=546,TrackMax=848;
     internal const float Duration=.64f;
+    // The last banner is baked into the shelf and has no Zone or playable kit.
+    internal const int CardWidth=268,CardHeight=108,CardPitch=119;
+    internal static Slab Banner(int index)=>new(16,148+index*CardPitch,CardWidth,CardHeight);
     private static readonly Slab[] Areas=[
-        default,new(1195,0,65,52),new(16,148,268,166),
+        default,new(1195,0,65,52),Banner(0),
         new(153,540,131,44),new(770,125,454,73),
         new(902,207,40,42),new(942,207,132,42),new(1074,207,38,42),new(1184,207,36,42),
         new(770,271,454,83),
         new(787,396,42,38),new(829,396,336,38),new(1165,396,42,38),
-        new(787,471,42,38),new(829,471,336,38),new(1165,471,42,38)];
+        new(787,471,42,38),new(829,471,336,38),new(1165,471,42,38),Banner(1)];
     private readonly float[] over=new float[(int)Zone.Count];
-    private bool inside;
+    private bool inside,gilberta;
     internal bool Closed {get;private set;}
     internal float Reveal {get;private set;}
     internal float Clock {get;private set;}
@@ -53,7 +56,7 @@ internal sealed class PanelModel
     }
     internal void Open(PanelPrefs prefs)
     {
-        inside=prefs.ShowTheme;Reveal=inside?1:0;
+        inside=prefs.ShowTheme;gilberta=prefs.Gilberta;Reveal=inside?1:0;
         Closed=false;Clock=0;Array.Clear(over);
         Master=prefs.Enabled?1:0;Drive=prefs.Inertia?1:0;Idle=prefs.Idle?1:0;
     }
@@ -63,15 +66,16 @@ internal sealed class PanelModel
         if(Closed || z<=Zone.None || z>=Zone.Count)return false;
         // The system switch lives on the persistent rail, even during a theme change.
         if(z is Zone.Close or Zone.Master)return true;
-        if(!p.Enabled || Busy || inside!=p.ShowTheme)return false;
-        if(z==Zone.Pick)return !inside;
+        if(!p.Enabled || p.Loading || Busy || inside!=p.ShowTheme || gilberta!=p.Gilberta)return false;
+        if(z==Zone.Pick)return !inside || p.Gilberta;
+        if(z==Zone.PickGilberta)return !inside || !p.Gilberta;
         if(!inside)return false;
         if(z==Zone.Idle || z==Zone.Drive)return true;
         if(z==Zone.HeightDown)return p.Height>-MaxHeight;
         if(z==Zone.HeightUp)return p.Height<MaxHeight;
         if(z==Zone.HeightZero)return p.Height!=0;
         if(z==Zone.HeightTrack)return true;
-        if(!p.Idle)return false;
+        if(!p.Idle && !(p.Gilberta && z is Zone.VolumeDown or Zone.VolumeTrack or Zone.VolumeUp))return false;
         return z switch
         {
             Zone.DelayDown=>p.Delay>1,Zone.DelayUp=>p.Delay<15,
@@ -83,7 +87,9 @@ internal sealed class PanelModel
         if(!Can(z,p))return p;
         switch(z)
         {
-            case Zone.Pick:inside=true;return p with {Chosen=true};
+            case Zone.Pick:
+            case Zone.PickGilberta:
+                inside=true;return p with {Chosen=true,Gilberta=z==Zone.PickGilberta};
             case Zone.Close:Closed=true;return p;
             case Zone.Master:
                 var next=p with {Enabled=!p.Enabled};
@@ -126,6 +132,13 @@ internal sealed class PanelModel
         Clock=(Clock+dt)%48;
         float Step(float v,bool state,float speed)=>Math.Clamp(v+(state?1:-1)*dt*speed,0,1);
         // Command changes (/kinesis on|off) and clicks share this reversible transition.
+        if(gilberta!=p.Gilberta)
+        {
+            gilberta=p.Gilberta;
+            // Switch via the neutral plate so the incoming text and portrait
+            // can never be mixed with the previous kit's controls.
+            Reveal=0;Array.Clear(over);
+        }
         inside=p.ShowTheme;
         Reveal=Step(Reveal,inside,inside?1/Duration:1/.42f);
         Master=Step(Master,p.Enabled,8);Drive=Step(Drive,p.Inertia,8);Idle=Step(Idle,p.Idle,8);

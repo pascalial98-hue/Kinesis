@@ -20,8 +20,16 @@ public sealed unsafe partial class Plugin
     private bool panel=true;
     private readonly Host pi=new(),log=new(),bank=new();
     private Configuration config=new();
+    private bool loadingKit;
+    private string? requested;
+    private void ChooseKit(string id){requested=id;loadingKit=true;}
+    private void FinishKit()
+    {
+        Check(loadingKit && requested!=null,"Missing kit request");
+        config.Kit=requested!;config.KitChosen=true;requested=null;loadingKit=false;Save();
+    }
     private NowPlaying Activity()=>new("抬爪待机",2,.35f,true);
-    private void Save(){config.Normalize();pi.SavePluginConfig(config);}
+    private void Save(){if(!config.Enabled){requested=null;loadingKit=false;}config.Normalize();pi.SavePluginConfig(config);}
     private void Open(){menu.Open(Presentation());panel=true;}
     private static void Check(bool ok,string why)
     {
@@ -109,6 +117,27 @@ public sealed unsafe partial class Plugin
         config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
         Check(menu.InKit && menu.Reveal==1 && !menu.Busy && config.HeightCm==-.1f &&
               config.Volume==49 && config.IdleSeconds==2.1f && config.Kit=="kelubi" && config.Enabled,"reopen");
+        int beforeTeaser=pi.Writes;
+        Tap(175,402);Tap(36,475);Tap(271,388);Tap(139,260);Tap(143,380);
+        Check(!loadingKit && config.Kit=="kelubi" && config.Enabled && pi.Writes==beforeTeaser,"teaser and gutters are inert");
+        Tap(175,321);Check(loadingKit && requested=="gilberta" && config.Kit=="kelubi","start deferred selection");
+        Click(Zone.HeightUp);Check(config.HeightCm==-.1f,"changed controls before commit");
+        Click(Zone.Master);Check(!config.Enabled && !loadingKit && config.Kit=="kelubi","cancel pending kit");
+        Click(Zone.Master);WaitForTheme();
+        Click(Zone.PickGilberta);FinishKit();Frame();
+        Check(menu.Busy && config.HeightCm==0,"wipe/height on first Gilberta selection");
+        WaitForTheme();
+        Check(menu.Can(Zone.Pick,Presentation()) && !menu.Can(Zone.PickGilberta,Presentation()),"second active kit");
+        Click(Zone.HeightUp);Click(Zone.HeightUp);Click(Zone.Idle);Click(Zone.VolumeUp);Click(Zone.DelayUp);
+        Check(!config.Idle && config.HeightCm==.2f && config.Volume==50 && config.IdleSeconds==2.1f,
+            "flight gain and disabled delay");
+        Click(Zone.Close);
+        config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
+        Check(menu.Reveal==1 && Presentation().Gilberta && config.HeightCm==.2f,"forgot active second kit");
+        Click(Zone.Master);for(int i=0;i<38;i++)Frame();Check(!menu.InKit && !menu.Busy && menu.Reveal==0 && !config.Enabled && Presentation().Gilberta,
+            "neutral after second kit");
+        Click(Zone.Master);WaitForTheme();Click(Zone.Pick);FinishKit();WaitForTheme();
+        Check(config.HeightCm==-.1f && config.Kit=="kelubi" && config.KitHeightsCm["gilberta"]==.2f,"independent trim");
         Point(266,25);Hold(true);Point(290,40);Hold(false);
         Check(menuAt.X+scale*PanelModel.W<=w+1 && menuAt.Y+scale*PanelModel.H<=h+1,"window out of bounds");
         io.AddKeyEvent(ImGuiKey.Escape,true);Frame();io.AddKeyEvent(ImGuiKey.Escape,false);Frame();

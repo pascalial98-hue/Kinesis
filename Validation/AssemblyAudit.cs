@@ -40,6 +40,7 @@ internal static class AssemblyAudit
         var defs=m.TypeDefinitions.Select(r=>TypeName(r)).ToArray();
         var writes=new List<string>();var calls=new List<string>();
         var ipc=new HashSet<string>();
+        var channels=new List<string>();
         var control=new List<string>();
         foreach(var t in m.TypeDefinitions)
         foreach(var mh in m.GetTypeDefinition(t).GetMethods())
@@ -78,7 +79,7 @@ internal static class AssemblyAudit
                 {
                     var token=BitConverter.ToInt32(il,i)&0x00ffffff;
                     string label=m.GetUserString(MetadataTokens.UserStringHandle(token));
-                    if(label.StartsWith("Penumbra.",StringComparison.Ordinal))ipc.Add(label);
+                    if(label.StartsWith("Penumbra.",StringComparison.Ordinal)){ipc.Add(label);channels.Add(owner+" "+label);}
                 }
                 if(op==OpCodes.Stobj || op==OpCodes.Initobj || op==OpCodes.Cpobj)
                 {
@@ -95,7 +96,7 @@ internal static class AssemblyAudit
         }
         Check(!defs.Any(x=>x is "StepAudioProbe" or "StepTrace" or "StepConductor" or "ActorCall" or "SoundCall") &&
             !calls.Any(x=>x.Contains("FFXIVClientStructs.FFXIV.Client.Sound.") || x.Contains("PlayFootstep")),
-            "all game audio and footstep calls must stay native");
+            "no mixer calls or synthesized game footsteps");
         var api=calls.Where(x=>x.Contains("FFXIVClientStructs") || x.Contains("HookFrom") ||
             x.Contains("ICommandManager") || x.Contains("IpcSubscriber") || x.Contains("ISigScanner")).Distinct().Order().ToArray();
         string[] integration=calls.Where(x=>x.Contains(" -> Dalamud.") || x.Contains(" -> TypeSpecification.InvokeFunc") ||
@@ -120,22 +121,34 @@ internal static class AssemblyAudit
         }
         string[] hooks=calls.Where(x=>x.Contains("HookFrom")).Order().ToArray();
         const string hook=" -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress";
-        Check(hooks.SequenceEqual(["LocalAnimation.Start"+hook,"Plugin.InstallGround"+hook,"Plugin.InstallGround"+hook]),"unexpected host hooks");
+        Check(hooks.SequenceEqual(["LocalAnimation.Start"+hook,"Plugin.InstallGround"+hook,"Plugin.InstallGround"+hook,"RideFootsteps.Prepare"+hook]),"unexpected host hooks");
         var checks=calls.Where(x=>x.Contains("Marshal.GetDelegate")).ToArray();
         Check(checks.Count(x=>x=="Plugin.InstallGround -> System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer")==2 &&
             checks.Length==2,
             "only two input-permission queries are allowed");
         Check(!writes.Any(x=>x.Contains(" -> calli") || x.Contains(" -> cpblk") || x.Contains(" -> initblk")),"indirect native call/store");
-        Check(!calls.Any(x=>x.Contains("GetIpcSubscriber") || x.Contains("GetIpcProvider") ||
-            x.Contains(" -> TypeSpecification.InvokeFunc")) && ipc.Count==0,"unexpected IPC in built-in player");
+        var allowedChannels=new[]{"PropHost.Collection Penumbra.GetCollection",
+            "PropHost.Register Penumbra.AddTemporaryMod.V5","PropHost.Remove Penumbra.RemoveTemporaryMod.V5",
+            "PropHost.Resolve Penumbra.ResolveDefaultPath"};
+        Check(channels.Order().SequenceEqual(allowedChannels) && !calls.Any(x=>x.Contains("GetIpcProvider")) &&
+            !references.Any(x=>x.StartsWith("Penumbra")),"unexpected IPC or hard plugin reference");
+        foreach(var suffix in new[]{" -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber"," -> TypeSpecification.InvokeFunc"})
+            Check(calls.Where(x=>x.EndsWith(suffix)).Order().SequenceEqual(allowedChannels.Select(x=>x.Split(' ')[0]+suffix)),
+                "unexpected IPC caller");
         var graphics=methods.Where(x=>x.StartsWith("TerraFX.")).Order().ToArray();
         Check(graphics.SequenceEqual(File.ReadAllLines(Data("AllowedMedia.txt")).Order()),"unexpected media API");
         var integrationFile=Data("AllowedIntegration.txt");
         Check(File.Exists(integrationFile) && File.ReadAllLines(integrationFile).Order().SequenceEqual(integration),"unexpected adapter path");
-        Check(nativeWrites.All(x=>x.StartsWith("LocalAnimation.Commit -> ") && x.Contains(".Havok.")),"store outside pose");
+        var boneStores=nativeWrites.Where(x=>x.StartsWith("LocalAnimation.Commit -> ") && x.Contains(".Havok.")).ToArray();
+        const string own="PropHost.Move -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.";
+        Check(boneStores.Length==7 && nativeWrites.Except(boneStores).Order().SequenceEqual(
+            new[]{own+"Position",own+"Rotation",own+"Scale"}),"unexpected external stores");
+        Check(!writes.Any(x=>x.StartsWith("PropHost.") && x.Contains(" -> stind.")) &&
+            calls.Count(x=>x.EndsWith(".BgObject.Create"))==1 && calls.Count(x=>x.EndsWith(".BgObject.Dtor"))==1 &&
+            calls.Count(x=>x.EndsWith(".BgObject.CleanupRender"))==1,"scene lifetime or indirect store changed");
         var reviewed=File.ReadAllLines(Data("AllowedHost.txt")).ToHashSet(StringComparer.Ordinal);
         var imports=references.Concat(api).Concat(nativeWrites).ToArray();
-        Check(reviewed.SetEquals(imports) && nativeWrites.Length==7,
+        Check(reviewed.SetEquals(imports) && nativeWrites.Length==10,
             "host boundary changed: "+string.Join(", ",imports.Where(x=>!reviewed.Contains(x))));
         var indirect=writes.Where(x=>(x.StartsWith("LocalAnimation.") || x.StartsWith("Plugin.") || x.StartsWith("GamePhase.")) &&
             x.Contains(" -> stind.")).Order().ToArray();
@@ -147,6 +160,6 @@ internal static class AssemblyAudit
             Check(!new[]{"FFXIVClientStructs","Dalamud.","System.Net.","System.Diagnostics.Process","unsafe ","DllImport","LibraryImport","File.Write","InvokeFunc("}.Any(source.Contains),
                 "non-local dependency in pure animation code");
         }
-        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground, zero footstep or game audio hooks (no game sound creation or game gain changes), {nativeWrites.Length} Havok component writes, 2 ground axis outputs. No packet, transform setter, key injection or native import references.");
+        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground + 1 local airborne footfall filter, zero sound mixer hooks (no game sound creation or game gain changes), {boneStores.Length} Havok component writes, 3 owned BG stores, 4 temporary resource IPC calls, 2 ground axis outputs. No packet, actor transform setter, key injection or native import references.");
     }
 }

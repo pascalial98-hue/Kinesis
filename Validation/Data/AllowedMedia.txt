@@ -64,6 +64,7 @@ TerraFX.Interop.DirectX.ID3D11DeviceContext.ClearDepthStencilView
 TerraFX.Interop.DirectX.ID3D11DeviceContext.ClearRenderTargetView
 TerraFX.Interop.DirectX.ID3D11DeviceContext.ClearState
 TerraFX.Interop.DirectX.ID3D11DeviceContext.DrawIndexed
+TerraFX.Interop.DirectX.ID3D11DeviceContext.DrawIndexedInstanced
 TerraFX.Interop.DirectX.ID3D11DeviceContext.ExecuteCommandList
 TerraFX.Interop.DirectX.ID3D11DeviceContext.FinishCommandList
 TerraFX.Interop.DirectX.ID3D11DeviceContext.GetDevice
@@ -107,3 +108,6 @@ TerraFX.Interop.Windows.WAVEFORMATEX.nChannels
 TerraFX.Interop.Windows.WAVEFORMATEX.nSamplesPerSec
 TerraFX.Interop.Windows.WAVEFORMATEX.wBitsPerSample
 TerraFX.Interop.Windows.WAVEFORMATEX.wFormatTag
+TerraFX.Interop.DirectX.ID3D11Device.CheckMultisampleQualityLevels
+TerraFX.Interop.DirectX.D3D11_RASTERIZER_DESC.MultisampleEnable
+TerraFX.Interop.Windows.HRESULT.Value

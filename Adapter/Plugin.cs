@@ -26,13 +26,15 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly IGameInteropProvider interop;
     private readonly ISigScanner scanner;
     private readonly Configuration config;
-    private readonly MotionBank bank;
+    private readonly KitPicker kits;
+    private MotionBank bank=>kits.Active.Bank;
     private readonly MotionProfile source=MotionProfile.Authored;
-    private readonly AnimationGraph graph;
+    private AnimationGraph graph=>kits.Active.Graph;
     private readonly PhaseBridge bridge=new();
     private readonly LocalAnimation visual;
-    private readonly Performance show;
-    private readonly CuePlayer cues;
+    private readonly RideFootsteps rideSteps=new();
+    private Performance show=>kits.Active.Show;
+    private CuePlayer cues=>kits.Active.Cues;
     private long nextCheck;
     private bool other;
     private readonly MotionTrace record;
@@ -56,9 +58,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         config=pi.GetPluginConfig() as Configuration ?? new Configuration();
         config.Normalize();
         var kit=Catalog.Resolve(config.Kit);
-        bank=new MotionBank(kit);
-        show=new(bank);cues=new(show);
-        graph=new(bank);graph.Search.Prepare(source);
+        kits=new(kit);
         visual=new(bank,show,log);
         if (!commands.AddHandler(Cmd,new CommandInfo(Command) {
             HelpMessage="打开律动设置。可用 on 或 off 启停本机动作。" }))
@@ -66,6 +66,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         framework.Update += Update;
         LoadPlate(textures);
         pi.UiBuilder.DisableUserUiHide=true;
+        pi.UiBuilder.DisableGposeUiHide=true;
         pi.UiBuilder.Draw += Draw;
         pi.UiBuilder.OpenMainUi += Open;
         pi.UiBuilder.OpenConfigUi += Open;
@@ -113,18 +114,55 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private void Release(string why,bool modelChanged=false)
     {
+        rideSteps.Clear();
         if(record.On)record.Finish(default);
         DropGround();graph.Clear();bridge.Reset();visual.Clear(modelChanged);observing=false;
         state=why;current=default;StopShow();
         if(modelChanged){activeFoot=null;owner=draw=skel=0;entity=0;activeBody=0;}
     }
+    private bool loadingKit=>kits.Busy;
+    private string? kitNotice;
+    private void ChooseKit(string id)
+    {
+        kitNotice=null;
+        kits.Choose(Catalog.Resolve(id));
+    }
+    private void CommitChoice()
+    {
+        if(!kits.Busy)return;
+        if(!config.Enabled){kits.Cancel();return;}
+        try
+        {
+            if(!kits.Apply(next=>{
+                EndPhoto();
+                Release("切换套装",true);
+                DisposeShow();
+                visual.Rebind(next);
+            }))return;
+        }
+        catch(Exception error)
+        {
+            kitNotice="套装加载失败";
+            log.Error(error,"Kinesis kept the current kit.");
+            return;
+        }
+        if(!bank.Kit.Staff)rideSteps.Dispose();
+        graphicsFailure=probeLogged=silent=false;
+        drewSession=drewCycle=seenLayers=audioErrors=0;
+        audioRetryAt=0;
+        config.Kit=bank.Kit.Id;config.KitChosen=true;
+        Save();savePending=false;
+        log.Information($"Kinesis kit active={bank.Kit.Id}, trim={config.HeightCm:F1} cm.");
+    }
+
     private void Update(IFramework fw)
     {
         if(disposed || failed) return;
         nint ikLocal=0;
         try
         {
-            if(!config.Enabled) { if(state!="已暂停") Release("已暂停",true); return; }
+            CommitChoice();
+            if(!config.Enabled) { EndPhoto();if(state!="已暂停") Release("已暂停",true); return; }
             if(Environment.TickCount64>=nextCheck)
             {
                 nextCheck=Environment.TickCount64+1000;
@@ -132,12 +170,20 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 diagnosticBudget=Math.Min(80,diagnosticBudget+.4);
                 other=pi.InstalledPlugins.Any(p=>p.IsLoaded && p.InternalName=="SweetPieMotion");
             }
-            if(other){Release("请先停用旧版动作控制器",true);return;}
-            if(!client.IsLoggedIn || client.IsGPosing || condition[ConditionFlag.BetweenAreas] ||
-               condition[ConditionFlag.BetweenAreas51] || condition[ConditionFlag.WatchingCutscene] ||
-               condition[ConditionFlag.WatchingCutscene78])
-            { Release("登录、切图、集体动作或过场",true); return; }
+            if(other){EndPhoto();Release("请先停用旧版动作控制器",true);return;}
+            if(!client.IsLoggedIn){EndPhoto();Release("等待登录",true);return;}
+            bool loading=condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51];
             var c=objects.LocalPlayer is { } local ? (Character*)local.Address : null;
+            if(client.IsGPosing)
+            {
+                UpdatePhoto(c,client.TerritoryType,(float)fw.UpdateDelta.TotalSeconds,loading ||
+                    condition[ConditionFlag.InCombat] || condition[ConditionFlag.Mounted] ||
+                    condition[ConditionFlag.RidingPillion] || condition[ConditionFlag.Unconscious]);
+                return;
+            }
+            if(inPhoto)EndPhoto();
+            if(loading || condition[ConditionFlag.WatchingCutscene] || condition[ConditionFlag.WatchingCutscene78])
+            { Release("切图或过场",true); return; }
             var model=c==null ? null : c->GetCharacterBase();
             if(c!=null && model!=null && config.Terrain.Body && (config.Terrain.Ik||config.Terrain.Stairs)
                 && !condition[ConditionFlag.InCombat] && !condition[ConditionFlag.Casting]
@@ -188,7 +234,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
             var frame=graph.Tick(inputFrame,config.Options(),visual.Support);
             if(!frame.Active)
-            {DropGround();current=default;visual.Clear();StopShow();state="采样";return;}
+            {rideSteps.Clear();DropGround();current=default;visual.Clear();StopShow();state="采样";return;}
             if(frame.State.Serial!=current.State.Serial && diagnosticBudget>=1)
             {
                 diagnosticBudget--;
@@ -204,8 +250,14 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 frame.State is { Node:Node.Brake,Gait:Gait.Sprint } && frame.Cause==Change.Release))
                 record.Start();
             if(record.On)record.Capture(frame);
+            if(bank.Kit.Staff)
+            {
+                if(binding.Gait==Gait.Sprint && frame.Motion.Moving)
+                    rideSteps.Prepare(interop,scanner,log);
+                rideSteps.Update(owner,frame,frame.Staff.Active?visual.PerformancePose():default,log);
+            }
             UpdateShow(frame);
-            visual.Submit(owner,entity,c->ObjectIndex,model,frame,config.Values,body,config.HeightCm,record.On);
+            visual.Submit(owner,entity,c->ObjectIndex,model,frame,config.Values,body,config.HeightCm,record.On,zone:client.TerritoryType);
         }
         catch(Exception e)
         {
@@ -219,7 +271,22 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         }
     }
 
-    private static string Label(in AnimationFrame frame)=>frame.State.Node switch
+    private string Label(in AnimationFrame frame)
+    {
+        if(frame.Staff.Active)return frame.Staff.Exiting?"离杖落地":frame.Staff.Age<.42f?"乘杖起飞":"法杖飞行";
+        if(bank.Kit.Rest==RestStyle.Repose)
+        {
+            if(frame.State.Node==Node.PawIntro)return "放松起势";
+            if(frame.State.Node==Node.PawHold)return "放松站立";
+            if(frame.State.Node==Node.Story)return (frame.Tree.Action.Seconds*60) switch
+            {
+                >=520 and <980=>"待机演出 01",>=1630 and <3108=>"待机演出 02",
+                _=>"放松待机"
+            };
+        }
+        return BaseLabel(frame);
+    }
+    private static string BaseLabel(in AnimationFrame frame)=>frame.State.Node switch
     {
         Node.Takeoff=>"跃起 · "+GaitName(frame.State.Gait),Node.Fall=>"滞空",
         Node.Land=>(frame.Tree.Basis.Low.Clip?.Name.StartsWith("heavy_",StringComparison.Ordinal)==true?"重落地 · ":"落地 · ")+GaitName(frame.State.Gait),
@@ -242,8 +309,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     {
         config.Normalize();
         if(!DriveFlags.Ready)DropGround();
-        if(!config.Enabled) Release("已暂停",true);
-        else if(!config.Idle && current.State.Group==Branch.Performance)Release("普通站立");
+        if(!config.Enabled){EndPhoto();kits.Cancel();kitNotice=null;Release("已暂停",true);rideSteps.Dispose();}
+        else if(!config.Idle && !inPhoto && current.State.Group==Branch.Performance)Release("普通站立");
         pi.SavePluginConfig(config);
     }
     private void Open()
@@ -260,12 +327,12 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
-        disposed=true;ClosePanel();
+        disposed=true;kits.Cancel();ClosePanel();
         framework.Update-=Update;
         commands.RemoveHandler(Cmd);
         pi.UiBuilder.Draw-=Draw;
         pi.UiBuilder.OpenMainUi-=Open;pi.UiBuilder.OpenConfigUi-=Open;
-        StopGround();record.Close();visual.Dispose();
+        rideSteps.Dispose();StopGround();record.Close();visual.Dispose();
         DisposeShow();
     }
 }

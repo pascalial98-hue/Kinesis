@@ -20,10 +20,23 @@ public sealed unsafe partial class Plugin
     }
     private void DrawStage()
     {
-        if(graphicsFailure || !current.Active || current.State.Group!=Branch.Performance ||
-            current.Input.Input!=StrideKey.None || current.Input.AutoRun || current.Motion.Moving)return;
+        if(graphicsFailure || !current.Active)return;
+        // Upload the staff on a steady ground stride, before the first
+        // visible frame. Drawing still requires a matched, recent pose.
+        bool warmup=show.HasStaff && gpu==null && !current.Staff.Active &&
+            current.Input.Binding.Gait==Gait.Sprint && current.Motion.MovingFor>=1 &&
+            current.State.Node==Node.Stride && !current.Input.Travel.Stop;
+        if(!warmup)
+        {
+            if(current.Staff.Active)
+            {
+                if(current.Staff.Opacity<=.002f)return;
+            }
+            else if(show.HasStaff || current.State.Group!=Branch.Performance ||
+                current.Input.Input!=StrideKey.None || current.Input.AutoRun || current.Motion.Moving)return;
+        }
         var pose=visual.PerformancePose();
-        if(!pose.Time.Valid || pose.Time.Serial!=current.State.Serial)return;
+        if(!warmup && (!pose.Time.Matches(current) || !pose.Time.VisibleScene))return;
         try
         {
             var kernel=KernelDevice.Instance();
@@ -44,13 +57,15 @@ public sealed unsafe partial class Plugin
                 try{gpu=new(show,d);}
                 finally{d->Release();}
             }
-            if(!pose.Time.Loop)return;
+            if(warmup)return;
             var viewport=ImGui.GetMainViewport();
             Vector2 size=viewport.Size,origin=viewport.Pos;
             if(size.X<32 || size.Y<32)return;
             var targets=RenderTargetManager.Instance();
-            var depth=targets==null || targets->DepthStencil==null?null:
-                (ID3D11ShaderResourceView*)targets->DepthStencil->D3D11ShaderResourceView;
+            var texture=targets==null?null:targets->DepthStencil;
+            var depth=texture==null?null:(ID3D11ShaderResourceView*)texture->D3D11ShaderResourceView;
+            var depthWindow=texture==null?default:DepthWindow.Scene(texture->ActualWidth,texture->ActualHeight,
+                texture->AllocatedWidth,texture->AllocatedHeight,targets->RenderHeight,size);
             float scale=Math.Min(1,2560/Math.Max(size.X,size.Y));
             Matrix4x4 vp=control->ViewProjectionMatrix, projection=camera->RenderCamera->ProjectionMatrix;
             Vector3 eye=camera->Position,at=camera->LookAtVector;
@@ -66,10 +81,12 @@ public sealed unsafe partial class Plugin
             if(!probeLogged)
             {
                 probeLogged=true;
+                if(texture!=null)log.Information($"Kinesis depth viewport {depthWindow.Width}x{depthWindow.Height}, texture={texture->ActualWidth}x{texture->ActualHeight}, allocation={texture->AllocatedWidth}x{texture->AllocatedHeight}, sceneH={targets->RenderHeight}.");
                 log.Information($"Kinesis stage view {size.X:F0}x{size.Y:F0}, w={rawW:F2}, viewDet={view.GetDeterminant():F2}, vpDet={vp.GetDeterminant():F4}, p={projection.M33:F5}/{projection.M43:F5}/{projection.M44:F3}, depth={depth!=null}.");
             }
             if(!float.IsFinite(vp.GetDeterminant()) || Math.Abs(vp.GetDeterminant())<1e-10f)return;
-            nint picture=gpu.Draw(context,depth,pose,view,projection,(uint)(size.X*scale),(uint)(size.Y*scale),vp);
+            nint picture=gpu.Draw(context,depth,pose,view,projection,(uint)(size.X*scale),(uint)(size.Y*scale),vp,depthWindow,
+                propSession?.Owns(pose)==true);
             if(picture==0)return;
             ImGui.GetBackgroundDrawList(viewport).AddImage(new ImTextureID(picture),origin,origin+size);
             if(drewCycle!=pose.Time.Cycle || drewSession!=pose.Time.Serial)

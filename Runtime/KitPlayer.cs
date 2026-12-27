@@ -37,6 +37,8 @@ internal sealed class KitPicker(MotionKit initial)
     private Task? retiring;
     private MotionKit? loading,wanted;
     internal bool Busy=>wanted!=null;
+    internal string WorkerState=>job?.Status.ToString() ??
+        (retiring is {IsCompleted:false}?"draining":"idle");
     internal void Choose(MotionKit value)
     {
         if(!Catalog.Kits.Contains(value))return;

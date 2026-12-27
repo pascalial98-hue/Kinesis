@@ -32,6 +32,12 @@ try {
     $root = 'https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/'
     foreach ($url in @($meta.IconUrl) + $meta.ImageUrls) {
         if (-not $url.StartsWith($root) -or -not (Test-Path -LiteralPath $url.Substring($root.Length) -PathType Leaf)) { throw "Missing image $url" }
+        if ($url -in $meta.ImageUrls) {
+            $png = [IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $url.Substring($root.Length)).Path)
+            $width = [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($png,16))
+            $height = [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($png,20))
+            if ($width -notin 1..730 -or $height -notin 1..380) { throw "Preview exceeds 730 x 380 or has invalid dimensions. $url" }
+        }
     }
     $files = @($dll, "$bin/Kinesis.deps.json", 'Kinesis.json', 'LICENSE.txt', 'NOTICE.md', 'README.md')
     $output = Join-Path $PSScriptRoot 'artifacts/Kinesis.zip'

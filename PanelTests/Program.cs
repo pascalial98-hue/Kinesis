@@ -37,6 +37,16 @@ public sealed unsafe partial class Plugin
         RulesVersion++;return true;
     }
     private bool loadingKit;
+    private bool failed;
+    private KitIssue? issue;
+    private string? copied;
+    private int copyCount;
+    private bool clipboardUnavailable;
+    private void WriteReport(string text)
+    {
+        if(clipboardUnavailable)throw new InvalidOperationException("Clipboard busy");
+        copied=text;copyCount++;
+    }
     private string? requested;
     private void ChooseKit(string id){requested=id;loadingKit=true;}
     private void FinishKit()
@@ -57,7 +67,7 @@ public sealed unsafe partial class Plugin
     {
         ImGui.NewFrame();
         var viewport=ImGui.GetMainViewport();
-        scale=PanelModel.WindowScale(ImGui.GetFontSize(),viewport.WorkSize.X,viewport.WorkSize.Y);
+        scale=PanelModel.WindowScale(ImGui.GetFontSize(),viewport.WorkSize.X,viewport.WorkSize.Y,issue!=null);
         if(panel)ThemedPanel(new ImTextureID((nint)92));
         ImGui.Render();
         var data=ImGui.GetDrawData();
@@ -233,6 +243,24 @@ public sealed unsafe partial class Plugin
         Check(config.HeightCm==-.1f && config.Kit=="kelubi" && config.KitHeightsCm["gilberta"]==.2f,"independent trim");
         Point(266,25);Hold(true);Point(290,40);Hold(false);
         Check(menuAt.X+scale*PanelModel.W<=w+1 && menuAt.Y+scale*PanelModel.H<=h+1,"window out of bounds");
+        failed=true;
+        issue=KitIssue.Create("K01",new InvalidDataException(@"C:\Users\PrivateName\secret.log",new IOException("Player ID 12345678")),
+            new Version(15,0),Catalog.First,Catalog.Gilberta,false,true,211,"Running","pose",Node.Story,Gait.Run);
+        Frame();Frame();
+        Check(menuAt.Y+scale*(PanelModel.H+PanelModel.AlertHeight)<=h+1,"diagnostic bar clipped");
+        Check(copyCount==0 && copied==null,"copied before user action");
+        Click(Zone.PickZhuang);Check(!loadingKit,"request during failed update");
+        clipboardUnavailable=true;
+        Tap(1126,640);Check(copyCount==0 && CopyLabel(issue).Contains("失败"),"clipboard busy");
+        clipboardUnavailable=false;Tap(1126,640);
+        Check(copied==issue.Report && copyCount==1 && CopyLabel(issue).Contains("已复制"),"copy button");
+        Check(copied!.Contains("InvalidDataException") && copied.Contains("IOException") &&
+            !copied.Contains("PrivateName") && !copied.Contains("12345678"),"unexpected copied data");
+        Click(Zone.Gearsets);Frame();
+        issue=KitIssue.Create("K05",null,null,Catalog.First,Catalog.Zhuang,true,false,15000,"RanToCompletion","switch",Node.Story,Gait.Run);
+        Check(CopyLabel(issue)=="复制诊断信息","stale confirmation");
+        Tap(1126,640);Check(copyCount==2 && copied==issue.Report,"copy in gearset page");
+        Click(Zone.Gearsets);issue=null;failed=false;Frame();Frame();
         io.AddKeyEvent(ImGuiKey.Escape,true);Frame();io.AddKeyEvent(ImGuiKey.Escape,false);Frame();
         Check(!panel,"escape");
         Check(loadingFor==0,"close pending");

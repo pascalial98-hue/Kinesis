@@ -10,8 +10,7 @@ internal static unsafe class GamePhase
         var set = new Bindings();
         var sk = model->Skeleton;
         if (sk == null || sk->PartialSkeletonCount is 0 or > 64 || sk->PartialSkeletons == null) return default;
-        ref var controls=ref sk->PartialSkeletons[0].AnimationControllersFixed;
-        if(controls.Count>256) return default;
+        if(!BodyControllers.TryOpen(ref sk->PartialSkeletons[0],out var controls))return default;
 
         foreach(var item in controls)
         {

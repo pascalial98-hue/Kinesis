@@ -28,8 +28,10 @@ public sealed unsafe partial class Plugin
         bool story=current.State.Node==Node.Story;
         int cycle=story?current.Cycle:0;
         float phase=story?current.Tree.Action.Seconds/bank.Theatre.Story.Duration:0;
-        if(loadingKit || kitNotice!=null)return new(loadingKit?"正在加载套装":kitNotice!,0,0,false);
-        return new(failed?"已退回游戏动作":state,cycle,phase,
+        if(failed)return new("已退回游戏动作",0,0,false);
+        if(loadingKit)return new("正在加载套装",0,0,false);
+        if(issue?.Code is "K02" or "K04" or "K05")return new("套装加载失败",0,0,false);
+        return new(state,cycle,phase,
             config.Enabled && !failed && !other &&
             (visual.RecentRig || current.Aerial.IsThunder && visual.PerformancePose().Time.Matches(current)),
             silent,graphicsFailure,story&&!visual.FaceReady);
@@ -58,6 +60,7 @@ public sealed unsafe partial class Plugin
     }
 
 
+    private static void WriteReport(string text)=>ImGui.SetClipboardText(text);
     private void StandardPanel()
     {
         bool open=ImGui.Begin("Kinesis · 律动###KinesisBasic",ref panel,ImGuiWindowFlags.AlwaysAutoResize);
@@ -66,6 +69,12 @@ public sealed unsafe partial class Plugin
             if(open)
             {
                 var before=Presentation();
+                if(issue is {} report)
+                {
+                    ImGui.TextUnformatted(report.Code+"   "+report.Summary);
+                    ImGui.TextUnformatted(report.Advice);
+                    if(ImGui.Button(CopyLabel(report)+"###KinesisReportBasic"))CopyReport(report);
+                }
                 ImGui.TextUnformatted(before.Enabled?"主题资源暂不可用":"已暂停 · 主题资源暂不可用");
                 bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle,thunder=before.ThunderEnabled;
                 ImGui.Checkbox("全局开关",ref enabled);
@@ -104,7 +113,7 @@ public sealed unsafe partial class Plugin
                     ImGui.TextUnformatted("宏命令  /kinesis kit 1   ·   2   ·   3");
                 }
                 else if(menu.Gearsets.Open)menu.Gearsets.Toggle();
-                if(enabled && !before.Loading)
+                if(enabled && !before.Loading && !failed)
                 {
                     if((!before.Chosen || before.Theme!=PanelTheme.Kelubi) && ImGui.Button("选择小刻"))
                         next=next with {Chosen=true,Theme=PanelTheme.Kelubi};
@@ -117,7 +126,7 @@ public sealed unsafe partial class Plugin
                 {
                     Accept(before,next,false);
                     menu.Open(Presentation());
-                    if(loadingKit || kitNotice!=null)ImGui.TextUnformatted(Activity().Status);
+                    if(loadingKit)ImGui.TextUnformatted(Activity().Status);
                     return;
                 }
                 ImGui.TextUnformatted(bank.Kit.Title);

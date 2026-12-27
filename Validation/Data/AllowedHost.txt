@@ -89,6 +89,7 @@ RideFootsteps.Prepare -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAd
 RideFootsteps.Prepare -> Dalamud.Plugin.Services.ISigScanner.TryScanText
 System.Collections
 System.Collections.Concurrent
+System.Diagnostics.StackTrace
 System.IO.Compression
 System.IO.FileSystem.DriveInfo
 System.Linq

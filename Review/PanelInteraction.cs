@@ -153,11 +153,49 @@ public sealed unsafe partial class Plugin
         if(!dragging)FlushChoice();
     }
 
+    private KitIssue? copyTarget;
+    private bool copyOk;
+    private long copyUntil;
+    private string CopyLabel(KitIssue report)=>copyTarget==report && Environment.TickCount64<copyUntil
+        ?copyOk?"已复制，可粘贴反馈":"复制失败，点击重试":"复制诊断信息";
+    private void CopyReport(KitIssue report)
+    {
+        try { WriteReport(report.Report);copyOk=true; }
+        catch(Exception){copyOk=false;}
+        copyTarget=report;
+        copyUntil=Environment.TickCount64+2500;
+    }
+    // Separate row below the artwork. Never cover the kit selector, editor or master switch.
+    private void IssueBar(KitIssue report,Vector2 origin,float scale)
+    {
+        var draw=ImGui.GetWindowDrawList();
+        var font=ImGui.GetFont();
+        var top=origin+new Vector2(0,PanelModel.H*scale);
+        Vector2 At(float x,float y)=>top+new Vector2(x,y)*scale;
+        draw.AddRectFilled(top,At(PanelModel.W,PanelModel.AlertHeight),0xff202123);
+        draw.AddRectFilled(top,At(7,PanelModel.AlertHeight),0xff5683ff);
+        draw.AddRectFilled(At(21,19),At(98,61),0xff38363e);
+        draw.AddText(font,22*scale,At(39,28),0xff779aff,report.Code);
+        draw.AddText(font,20*scale,At(116,14),0xffffffff,report.Summary);
+        draw.AddText(font,17*scale,At(116,45),0xffdbdbdb,report.Advice);
+        var button=At(1015,16);
+        ImGui.SetCursorScreenPos(button);
+        if(ImGui.Button("##KinesisReport",new Vector2(222,48)*scale))CopyReport(report);
+        bool hover=ImGui.IsItemHovered();
+        if(hover)ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        draw.AddRectFilled(button,At(1237,64),ImGui.IsItemActive()?0xffcfd3d3u:hover?0xffffffffu:0xffe3e9e9u);
+        string label=CopyLabel(report);
+        draw.AddText(font,19*scale,At(1126-9.5f*label.Length,30),0xff1b1c1d,label);
+        if(ImGui.IsItemFocused() && ImGui.GetIO().NavVisible)
+            draw.AddRect(button-2*scale*Vector2.One,At(1239,66),0xff5683ff,0,ImDrawFlags.None,2*scale);
+    }
     private void ThemedPanel(ImTextureID controls)
     {
         var viewport=ImGui.GetMainViewport();
-        float scale=PanelModel.WindowScale(ImGui.GetFontSize(),viewport.WorkSize.X,viewport.WorkSize.Y);
-        Vector2 size=new(MathF.Ceiling(PanelModel.W*scale),MathF.Ceiling(PanelModel.H*scale));
+        var alert=issue;
+        float scale=PanelModel.WindowScale(ImGui.GetFontSize(),viewport.WorkSize.X,viewport.WorkSize.Y,alert!=null);
+        float height=PanelModel.H+(alert==null?0:PanelModel.AlertHeight);
+        Vector2 size=new(MathF.Ceiling(PanelModel.W*scale),MathF.Ceiling(height*scale));
         Vector2 start=viewport.WorkPos;
         Vector2 room=Vector2.Max(Vector2.Zero,viewport.WorkSize-size);
         if(!positioned){menuAt=start+.5f*room;positioned=true;}
@@ -202,6 +240,7 @@ public sealed unsafe partial class Plugin
                     menu.Escape();
                 for(Zone z=Zone.Close;z<Zone.Count;z++)
                 {
+                    if(failed && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang)continue;
                     if(!menu.Can(z,prefs))continue;
                     var box=PanelModel.Bounds(z);
                     ImGui.SetCursorScreenPos(origin+new Vector2(box.X,box.Y)*scale);
@@ -252,6 +291,7 @@ public sealed unsafe partial class Plugin
                     ImGui.SetCursorScreenPos(origin+new Vector2(field.X,field.Y)*scale);
                     GearsetInput(menu.Gearsets,field.W*scale,field.H*scale);
                 }
+                if(alert!=null && alert==issue)IssueBar(alert,origin,scale);
                 if(!reportedSurface)
                 {
                     reportedSurface=true;

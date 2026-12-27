@@ -37,9 +37,12 @@ public sealed unsafe partial class Plugin
 
     private void SelectKit(MotionKit kit,bool automatic)
     {
+        if(failed || disposed)return;
         if(!automatic)equipment.Manual();
-        kitNotice=null;
+        if(issue?.Code is "K02" or "K04" or "K05")issue=equipmentIssue;
+        if(!kits.Busy || requestTarget!=kit)requestStarted=Environment.TickCount64;
         kits.Choose(kit);
+        requestTarget=kits.Busy?kit:null;
         gearRequest=automatic && kits.Busy;
         if(!kits.Busy && !config.KitChosen)
         {
@@ -49,8 +52,7 @@ public sealed unsafe partial class Plugin
     }
     private void CancelGearRequest()
     {
-        if(gearRequest)kits.Cancel();
-        gearRequest=false;
+        if(gearRequest)CancelChoice();
     }
     private void ApplyEquipment()
     {
@@ -71,7 +73,10 @@ public sealed unsafe partial class Plugin
         try{number=GearsetReader.Read();}
         catch(Exception e)
         {
-            gearFailed=true;CancelGearRequest();
+            gearFailed=true;
+            ReportIssue("K03",e);
+            equipmentIssue=issue;
+            CancelGearRequest();
             log.Error(e,"Kinesis equipment list unavailable. Manual kit selection remains active.");
             return;
         }
@@ -143,6 +148,7 @@ public sealed unsafe partial class Plugin
                 return;
             case KitAction.Select:
             case KitAction.Auto:
+                if(failed){chat.PrintError("律动 | 动作更新已暂停。输入 /kinesis 查看并复制诊断信息。");return;}
                 if(!config.Enabled){chat.PrintError("律动 | 当前已暂停，请先用 /kinesis on 开启。");return;}
                 if(command.Kit is {} kit)SelectKit(kit,false);
                 else if(BoundKit(CurrentGearset)!=null)ApplyEquipment();

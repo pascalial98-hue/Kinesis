@@ -52,8 +52,7 @@ internal static unsafe class PhotoActor
         var result=new PhotoBeat(speed);
         var sk=model->Skeleton;
         if(sk==null || sk->PartialSkeletonCount is 0 or >64 || sk->PartialSkeletons==null)return result;
-        ref var list=ref sk->PartialSkeletons[0].AnimationControllersFixed;
-        if(list.Count>256)return result;
+        if(!BodyControllers.TryOpen(ref sk->PartialSkeletons[0],out var list))return result;
         float best=0;
         foreach(var item in list)
         {

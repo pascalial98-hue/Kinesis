@@ -124,10 +124,11 @@ internal sealed class PanelModel
     internal bool InKit=>inside;
     internal bool Busy=>Reveal!=(inside?1:0);
     internal static Slab Bounds(Zone id)=>Areas[(int)id];
-    internal static float WindowScale(float font,float width,float height)
+    internal const int AlertHeight=80;
+    internal static float WindowScale(float font,float width,float height,bool alert=false)
     {
         float desired=Math.Clamp(float.IsFinite(font)?font/17f:1f,.80f,2f);
-        return Math.Min(desired,Math.Max(.05f,Math.Min((width-18)/W,(height-18)/H)));
+        return Math.Min(desired,Math.Max(.05f,Math.Min((width-18)/W,(height-18)/(H+(alert?AlertHeight:0)))));
     }
     internal void Open(PanelPrefs prefs)
     {

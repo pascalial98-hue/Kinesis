@@ -125,8 +125,35 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         state=why;current=default;StopShow();
         if(modelChanged){activeFoot=null;owner=draw=skel=0;entity=0;activeBody=0;}
     }
-    private bool loadingKit=>kits.Busy;
-    private string? kitNotice;
+    private bool loadingKit=>!failed && kits.Busy;
+    private KitIssue? issue,equipmentIssue;
+    private MotionKit? requestTarget;
+    private long requestStarted;
+    private string updateStep="start";
+    private void CancelChoice()
+    {
+        kits.Cancel();
+        gearRequest=false;
+        requestTarget=null;
+    }
+    private void ReportIssue(string code,Exception? error)
+    {
+        issue=KitIssue.Create(code,error,typeof(IFramework).Assembly.GetName().Version,
+            bank.Kit,requestTarget,gearRequest,CurrentGearset>0,
+            requestTarget==null?0:Math.Max(0,Environment.TickCount64-requestStarted),
+            kits.WorkerState,updateStep,current.State.Node,current.State.Gait,
+            typeof(CharacterBase).Assembly.GetName().Version,BodyControllers.Signature);
+    }
+    private void CheckKitTimeout(long now)
+    {
+        // Prefer a completed job even after a long frame. Never bind an
+        // obsolete request after an equipment change or an expired wait.
+        if(!kits.Busy || now-requestStarted<15000)return;
+        bool waiting=gearRequest && CurrentGearset==0;
+        ReportIssue(waiting?"K05":"K04",null);
+        CancelChoice();
+        log.Warning(issue!.Report);
+    }
     private void ChooseKit(string id)
     {
         if(Gearsets.Lookup(id) is {} kit)SelectKit(kit,false);
@@ -134,10 +161,11 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private void CommitChoice()
     {
         if(!kits.Busy)return;
-        if(!config.Enabled){kits.Cancel();return;}
+        if(!config.Enabled || failed){CancelChoice();return;}
         try
         {
             if(!kits.Apply(next=>{
+                updateStep="bind";
                 EndPhoto();
                 Release("切换套装",true);
                 DisposeShow();
@@ -146,12 +174,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         }
         catch(Exception error)
         {
-            gearRequest=false;
-            kitNotice="套装加载失败";
+            ReportIssue("K02",error);
+            CancelChoice();
             log.Error(error,"Kinesis kept the current kit.");
             return;
         }
         gearRequest=false;
+        requestTarget=null;
         if(!bank.Kit.HasAerial)rideSteps.Dispose();
         graphicsFailure=probeLogged=silent=false;
         drewSession=drewCycle=seenLayers=audioErrors=0;
@@ -167,13 +196,21 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         nint ikLocal=0;
         try
         {
+            updateStep="player";
             bool logged=client.IsLoggedIn;
             bool photo=logged && client.IsGPosing;
             bool loading=logged && (condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]);
             bool cutscene=logged && (condition[ConditionFlag.WatchingCutscene] || condition[ConditionFlag.WatchingCutscene78]);
             var c=logged && objects.LocalPlayer is { } local ? (Character*)local.Address : null;
+            updateStep="equipment";
             WatchGearsets(logged,!photo && !loading && !cutscene?c:null);
-            if(!gearRequest || gearReady && CurrentGearset>0)CommitChoice();
+            if(kits.Busy)
+            {
+                updateStep="switch";
+                if(!gearRequest || gearReady && CurrentGearset>0)CommitChoice();
+                CheckKitTimeout(Environment.TickCount64);
+            }
+            updateStep="conditions";
             if(!config.Enabled) { EndPhoto();if(state!="已暂停") Release("已暂停",true); return; }
             if(Environment.TickCount64>=nextCheck)
             {
@@ -186,6 +223,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             if(!logged){EndPhoto();Release("等待登录",true);return;}
             if(photo)
             {
+                updateStep="gpose";
                 UpdatePhoto(c,client.TerritoryType,(float)fw.UpdateDelta.TotalSeconds,loading ||
                     condition[ConditionFlag.InCombat] || condition[ConditionFlag.Mounted] ||
                     condition[ConditionFlag.RidingPillion] || condition[ConditionFlag.Unconscious]);
@@ -194,6 +232,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             if(inPhoto)EndPhoto();
             if(loading || cutscene)
             { Release("切图或过场",true); return; }
+            updateStep="rig";
             var model=c==null ? null : c->GetCharacterBase();
             if(c!=null && model!=null && config.Terrain.Body && (config.Terrain.Ik||config.Terrain.Stairs)
                 && !condition[ConditionFlag.InCombat] && !condition[ConditionFlag.Casting]
@@ -219,6 +258,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             var pos=new Vector2(c->Position.X,c->Position.Z);
             float speed=observing && dt>0?Vector2.Distance(pos,previous)/dt:0;
             observing=true;previous=pos;
+            updateStep="phase";
             var live=GamePhase.Observe(model,body,config.Idle);
             bool inTransition=jumping || live.Jump.Known || current.State.Group==Branch.Jump;
             if(inTransition)
@@ -243,6 +283,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             float view=input.Single() || input.Chord()?GameplayView():float.NaN;
             var inputFrame=new FrameInput(dt,pos,c->Position.Y,model->Skeleton->Transform.Scale.Z,
                 c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
+            updateStep="motion";
             var frame=graph.Tick(inputFrame,PlaybackOptions(),visual.Support);
             if(!frame.Active)
             {
@@ -271,15 +312,20 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                     rideSteps.Prepare(interop,scanner,log);
                 rideSteps.Update(owner,frame,frame.Aerial.Active?visual.PerformancePose():default,log);
             }
+            updateStep="performance";
             UpdateShow(frame);
+            updateStep="pose";
             visual.Submit(owner,entity,c->ObjectIndex,model,frame,config.Values,body,config.HeightCm,record.On,
                 zone:client.TerritoryType,covered:Covered(c,model,false),
                 staff:show.HasStaff && frame.Aerial.Active && propSession!=null ? propSession.ArmStaff() : default);
         }
         catch(Exception e)
         {
-            failed=true;Release("本次已暂停，请检查日志",true);
+            failed=true;
+            ReportIssue(e is MissingMemberException or TypeLoadException?"K06":"K01",e);
+            CancelChoice();
             log.Error(e,"Kinesis paused after a local read or pose failure.");
+            Release("本次已暂停，请检查日志",true);
         }
         finally
         {
@@ -332,7 +378,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     {
         config.Normalize();
         if(!DriveFlags.Ready)DropGround();
-        if(!config.Enabled){EndPhoto();kits.Cancel();kitNotice=null;Release("已暂停",true);rideSteps.Dispose();}
+        if(!config.Enabled){EndPhoto();CancelChoice();Release("已暂停",true);rideSteps.Dispose();}
         else if(!config.Idle && !inPhoto && current.State.Group==Branch.Performance)Release("普通站立");
         pi.SavePluginConfig(config);
     }

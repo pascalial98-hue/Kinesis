@@ -161,6 +161,11 @@ internal sealed class PanelArt
         Fill(tab.X+124,15,1,22,White,.18f);
         Type(page.Equipped>0?GearsetPage.Numbers[page.Equipped]:"设置",tab.X+144,26,mark);
         Fill(tab.X,tab.Bottom-2,tab.W,2,mark,page.Open?1:m.Hover(Zone.Gearsets));
+        var minimize=PanelModel.Bounds(Zone.Minimize);
+        float hot=m.Hover(Zone.Minimize);
+        Fill(minimize.X,0,minimize.W,minimize.H,mark,.14f*hot);
+        Fill(minimize.X+18,26,19,2.5f,White);
+        Fill(minimize.X+18,26,19,2.5f,mark,hot);
         Fill(1195,0,65,52,0xF05B31,.83f*m.Hover(Zone.Close));
         Blit(Sheet.Cross,1203,2);
     }
@@ -219,7 +224,7 @@ internal sealed class PanelArt
         if(page.Preview)
         {
             Fill(field.X,field.Y,field.W,field.H,0xF2F4F4);
-            Type(page.Entry,field.X+10,170,Dark);
+            Type(page.Entry.Length>12?page.Entry[..10]+"...":page.Entry,field.X+10,170,Dark);
         }
         Button(GearsetPage.CurrentButton,page.Equipped>0?"+ 当前  "+GearsetPage.Numbers[page.Equipped]:"暂无当前装备");
         Type(page.Feedback,810,208,bad?0xB23318u:grey);

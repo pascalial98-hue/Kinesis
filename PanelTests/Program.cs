@@ -74,16 +74,70 @@ public sealed unsafe partial class Plugin
         frames++;
         if(panel && frames>1)
         {
-            Check(data.CmdListsCount>0 && data.TotalVtxCount>=12,"empty geometry");
+            Check(data.CmdListsCount>0 && data.TotalVtxCount>=(fold>0?4:12),"empty geometry");
             peakVertices=Math.Max(peakVertices,data.TotalVtxCount);
         }
     }
-    private void Point(float x,float y)
-    {
-        var p=menuAt+new Vector2(x,y)*scale;
-        ImGui.GetIO().AddMousePosEvent(p.X,p.Y);Frame();
-    }
+    private void MoveTo(Vector2 p){ImGui.GetIO().AddMousePosEvent(p.X,p.Y);Frame();}
+    private void Point(float x,float y)=>MoveTo(menuAt+new Vector2(x,y)*scale);
     private void Hold(bool down){ImGui.GetIO().AddMouseButtonEvent(0,down);Frame();}
+    private void DragPointer(Vector2 from,Vector2 to)
+    {
+        MoveTo(from);Hold(true);MoveTo(to);Frame();Hold(false);Frame();
+    }
+    private void CenterHeader()
+    {
+        Point(400,25);Hold(true);Hold(false);Hold(true);Hold(false);Frame();
+    }
+    private void CheckEdges(Vector2 center)
+    {
+        var vp=ImGui.GetMainViewport();
+        var min=vp.Pos;var max=min+vp.Size;
+        var room=max-new Vector2(PanelModel.W,PanelModel.H)*scale;
+        var grab=new Vector2(340,32)*scale;var back=new Vector2(540,32)*scale;
+        void Edge(Vector2 boundary,Vector2 delta)
+        {
+            DragPointer(menuAt+grab,boundary+delta*scale+grab);
+            Check(Vector2.Dot(menuAt-boundary,delta)>0,"edge was clamped "+delta);
+            var data=ImGui.GetDrawData();
+            for(int i=0;i<data.CmdListsCount;i++)
+            {
+                var cmds=data.CmdLists[i]->CmdBuffer;
+                for(int j=0;j<cmds.Size;j++)
+                {
+                    var clip=cmds.Data[j].ClipRect;
+                    Check(clip.X>=min.X && clip.Y>=min.Y && clip.Z<=max.X && clip.W<=max.Y,"unclipped panel");
+                }
+            }
+            DragPointer(menuAt+back,center+back);
+            Check(Vector2.Distance(menuAt,center)<=2,"could not grab clipped header "+delta);
+        }
+        Edge(new(min.X,center.Y),new(-180,0));Edge(new(room.X,center.Y),new(180,0));
+        Edge(new(center.X,min.Y),new(0,-12));Edge(new(center.X,room.Y),new(0,110));
+        DragPointer(menuAt+grab,center+grab+new Vector2(-60,18)*scale);
+        Check(Vector2.Distance(menuAt,center)>10,"title drag ignored");
+        CenterHeader();Check(Vector2.Distance(menuAt,center)<=2,"double click to center");
+    }
+    private void AwaitFold(bool compact)
+    {
+        double until=ImGui.GetTime()+1;
+        bool tween=false;
+        while(fold!=(compact?1:0) && ImGui.GetTime()<until)
+        {
+            Frame();
+            if(fold is <=0 or >=1)continue;
+            var data=ImGui.GetDrawData();
+            float lo=float.MaxValue,hi=float.MinValue;
+            for(int i=0;i<data.CmdListsCount;i++)
+            {
+                var v=data.CmdLists[i]->VtxBuffer;
+                for(int j=0;j<v.Size;j++){float x=v.Data[j].Pos.X;lo=Math.Min(lo,x);hi=Math.Max(hi,x);}
+            }
+            tween|=hi-lo>90*scale && hi-lo<(PanelModel.W-40)*scale;
+        }
+        Check(folded==compact && fold==(compact?1:0) && tween,"missing rendered fold transition "+compact);
+        Frame();
+    }
     private void Click(Zone z)
     {
         var a=PanelModel.Bounds(z);
@@ -241,12 +295,38 @@ public sealed unsafe partial class Plugin
             "neutral after second kit");
         Click(Zone.Master);WaitForTheme();Click(Zone.Pick);FinishKit();WaitForTheme();
         Check(config.HeightCm==-.1f && config.Kit=="kelubi" && config.KitHeightsCm["gilberta"]==.2f,"independent trim");
-        Point(266,25);Hold(true);Point(290,40);Hold(false);
-        Check(menuAt.X+scale*PanelModel.W<=w+1 && menuAt.Y+scale*PanelModel.H<=h+1,"window out of bounds");
+        still=Presentation();writes=pi.Writes;
+        CheckEdges(origin);
+        Click(Zone.Gearsets);Entry("24,37-40");Tap(907,327);
+        var revision=RulesVersion;
+        DragPointer(menuAt+new Vector2(570,25)*scale,menuAt+new Vector2(510,43)*scale);
+        var restored=menuAt;
+        Click(Zone.Minimize);AwaitFold(true);
+        var offset=new Vector2(20)*scale;
+        var destination=restored+new Vector2(175,321)*scale; // Over a kit card.
+        DragPointer(iconAt+offset,destination);
+        Check(folded && fold==1 && Vector2.Distance(iconAt+offset,destination)<=3,"icon drag opened or missed");
+        MoveTo(iconAt+offset);Hold(true);Hold(false);AwaitFold(false);
+        Check(panel && Vector2.Distance(menuAt,restored)<=2 && Vector2.Distance(menuAt,origin)>10,"lost expanded position");
+        Check(page.Open && page.Entry=="24,37-40" && page.Target==Catalog.GilbertaId && RulesVersion==revision,"lost or saved draft");
+        Check(still==Presentation() && !loadingKit && pi.Writes==writes && copyCount==0,"window action triggered a control");
+        Click(Zone.Gearsets);
+        // A fresh diagnostic must remain available after docking the icon at a
+        // corner, resizing the viewport and restoring the full settings window.
+        var parked=iconAt;
+        Click(Zone.Minimize);AwaitFold(true);
+        Check(iconAt==parked,"forgot parked icon");
+        DragPointer(iconAt+offset,io.DisplaySize-Vector2.One);
+        var corner=iconAt;
         failed=true;
         issue=KitIssue.Create("K01",new InvalidDataException(@"C:\Users\PrivateName\secret.log",new IOException("Player ID 12345678")),
             new Version(15,0),Catalog.First,Catalog.Gilberta,false,true,211,"Running","pose",Node.Story,Gait.Run);
         Frame();Frame();
+        Check(iconAt==corner && fold==1,"diagnostic moved the icon");
+        io.DisplaySize=new Vector2(800,480);Frame();Frame();
+        Check(iconAt.X>=0 && iconAt.Y>=0 && iconAt.X<=760 && iconAt.Y<=440,"icon stranded after resize");
+        io.DisplaySize=new Vector2(w,h);Frame();Frame();
+        MoveTo(iconAt+offset);Hold(true);Hold(false);AwaitFold(false);
         Check(menuAt.Y+scale*(PanelModel.H+PanelModel.AlertHeight)<=h+1,"diagnostic bar clipped");
         Check(copyCount==0 && copied==null,"copied before user action");
         Click(Zone.PickZhuang);Check(!loadingKit,"request during failed update");
@@ -265,7 +345,7 @@ public sealed unsafe partial class Plugin
         Check(!panel,"escape");
         Check(loadingFor==0,"close pending");
         Check(peakVertices<=4096,"panel vertex budget exceeded: "+peakVertices);
-        Console.WriteLine($"OK ImGui {w}x{h}, font {fontScale:F2}, scale {scale:F3}, {frames} frames, {pi.Writes} saves, peak {peakVertices} vertices.");
+        Console.WriteLine($"OK ImGui {w}x{h}, font {fontScale:F2}, scale {scale:F3}, {frames} frames, {pi.Writes} saves, peak {peakVertices} vertices. Edges, folding, drag, resize, diagnostics.");
     }
     public static void Main()
     {

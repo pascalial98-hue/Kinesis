@@ -121,7 +121,7 @@ public sealed unsafe partial class Plugin
             "/kinesis auto 应用当前装备绑定。/kinesis on 或 off 控制全局开关。";
         switch(command.Action)
         {
-            case KitAction.Panel:if(panel)ClosePanel();else Open();return;
+            case KitAction.Panel:if(panel && !folded)ClosePanel();else Open();return;
             case KitAction.On:
             case KitAction.Off:
                 config.Enabled=command.Action==KitAction.On;Save();return;

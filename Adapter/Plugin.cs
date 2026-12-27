@@ -384,7 +384,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     }
     private void Open()
     {
-        if(panel || disposed)return;
+        if(disposed)return;
+        if(panel){folded=false;return;}
         menu.Open(Presentation());panel=true;
     }
     private void Command(string _,string args)

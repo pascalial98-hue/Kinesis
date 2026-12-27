@@ -22,7 +22,7 @@ internal readonly record struct NowPlaying(string Status,int Cycle,float Phase,b
     bool LayerMissing=false,bool FaceMissing=false);
 internal enum Zone
 {
-    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,PickGilberta,PickZhuang,Thunder,Gearsets,Count
+    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,PickGilberta,PickZhuang,Thunder,Gearsets,Minimize,Count
 }
 
 // The gearset editor occupies the detail pane. Its hit targets are disjoint
@@ -98,7 +98,7 @@ internal sealed class PanelModel
         new(770,271,454,83),
         new(787,396,42,38),new(829,396,336,38),new(1165,396,42,38),
         new(787,471,42,38),new(829,471,336,38),new(1165,471,42,38),Banner(1),Banner(2),new(969,65,255,49),
-        new(790,6,195,40)];
+        new(790,6,195,40),new(1138,0,55,52)];
     private readonly float[] over=new float[(int)Zone.Count];
     private bool inside;
     private PanelTheme theme;
@@ -147,7 +147,7 @@ internal sealed class PanelModel
     {
         if(Closed || z<=Zone.None || z>=Zone.Count)return false;
         // The system switch lives on the persistent rail, even during a theme change.
-        if(z is Zone.Close or Zone.Master or Zone.Gearsets)return true;
+        if(z is Zone.Close or Zone.Master or Zone.Gearsets or Zone.Minimize)return true;
         if(Gearsets.Open)return p.Enabled && !p.Loading && !Busy && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang;
         if(!p.Enabled || p.Loading || Busy || inside!=p.ShowTheme || theme!=p.Theme)return false;
         if(z==Zone.Pick)return !inside || p.Theme!=PanelTheme.Kelubi;

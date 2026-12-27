@@ -53,6 +53,19 @@ MotionTrace.NextPath -> System.IO.File.GetLastWriteTimeUtc
 MotionTrace.Stop -> System.IO.File.Exists
 MotionTrace.Stop -> System.IO.File.ReadAllText
 MotionTrace.Stop -> System.IO.File.WriteAllText
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathFillConvex
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddCircleFilled
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddQuadFilled
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddQuadFilled
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddQuadFilled
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddQuadFilled
+PanelCanvas.Badge -> Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList
 PanelCanvas.Fill -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
 PanelCanvas.Image -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddImage
 PanelCanvas.Render -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRect
@@ -85,14 +98,19 @@ Plugin..ctor -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.<StandardPanel>g__Action|192_0 -> Dalamud.Bindings.ImGui.ImGui.Button
 Plugin.<StandardPanel>g__Action|192_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.<StandardPanel>g__Action|192_0 -> initobj System.Numerics.Vector2
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
-Plugin.<ThemedPanel>g__DragHeader|216_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsMouseDoubleClicked
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.AfterGraph -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
@@ -163,7 +181,20 @@ Plugin.ExecuteKitCommand -> initobj TypeSpecification
 Plugin.ExecuteKitCommand -> initobj TypeSpecification
 Plugin.ExecuteKitCommand -> initobj TypeSpecification
 Plugin.ExecuteKitCommand -> initobj TypeSpecification
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.GetIO
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.IsMouseDragging
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.IsMousePosValid
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MousePos
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MousePos
+Plugin.FloatingButton -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.FlushChoice -> Dalamud.Plugin.IDalamudPluginInterface.SavePluginConfig
+Plugin.FoldFrame -> Dalamud.Bindings.ImGui.ImGui.GetIO
+Plugin.FoldFrame -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_DeltaTime
 Plugin.GearsetButtons -> Dalamud.Bindings.ImGui.ImGui.Button
 Plugin.GearsetButtons -> Dalamud.Bindings.ImGui.ImGui.GetIO
 Plugin.GearsetButtons -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
@@ -334,9 +365,12 @@ Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize
+Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowViewport
+Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_DeltaTime
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_DeltaTime
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MousePos
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_NavVisible
+Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_ID
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
 Plugin.ThemedPanel -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize

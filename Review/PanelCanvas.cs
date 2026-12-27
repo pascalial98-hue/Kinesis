@@ -29,6 +29,39 @@ internal sealed class PanelCanvas:IPageCanvas
         }
         finally {list=default;atlas=default;}
     }
+    // Beveled K mark in the active palette. The same silhouette takes over
+    // the moving window as the frame contracts around it.
+    internal static void Badge(Vector2 origin,Vector2 size,PanelPrefs prefs,float alpha,bool hot,bool alert)
+    {
+        var draw=ImGui.GetWindowDrawList();
+        uint accent=!prefs.ShowTheme?0xEEF0F1u:prefs.Zhuang?0x55EAC1u:prefs.Gilberta?0xFF5748u:0xFFD32Eu;
+        float unit=Math.Min(size.X,size.Y)/54;
+        float cut=unit*8;
+        void Plate(float inset,uint color)
+        {
+            var a=origin+new Vector2(inset);
+            var b=origin+size-new Vector2(inset);
+            draw.PathLineTo(new(a.X+cut,a.Y));draw.PathLineTo(new(b.X,a.Y));
+            draw.PathLineTo(new(b.X,b.Y-cut));draw.PathLineTo(new(b.X-cut,b.Y));
+            draw.PathLineTo(new(a.X,b.Y));draw.PathLineTo(new(a.X,a.Y+cut));
+            draw.PathFillConvex(Packed(color,alpha));
+        }
+        Plate(0,hot?0xffffff:accent);
+        Plate(1.5f*unit,hot?0x31373Bu:0x191C20u);
+        var center=origin+size*.5f;
+        Vector2 K(float x,float y)=>center+new Vector2(x-22.5f,y-17.5f)*(unit*(hot?.81f:.75f));
+        uint ink=Packed(accent,alpha);
+        draw.AddQuadFilled(K(0,31),K(12,1),K(22,1),K(10,31),ink);
+        draw.AddQuadFilled(K(14,18),K(32,1),K(45,1),K(24,19),ink);
+        draw.AddQuadFilled(K(15,20),K(27,20),K(37,31),K(23,31),ink);
+        var foot=origin+new Vector2(5*unit,size.Y-7*unit);
+        for(int i=0;i<3;i++)
+        {
+            var a=foot+new Vector2(5*i*unit,0);
+            draw.AddQuadFilled(a,a+new Vector2(2,0)*unit,a+new Vector2(0,4)*unit,a+new Vector2(-2,4)*unit,ink);
+        }
+        if(alert)draw.AddCircleFilled(origin+new Vector2(size.X-7*unit,7*unit),3*unit,Packed(0xFF634C,alpha));
+    }
     private Vector2 At(float x,float y)=>anchor+new Vector2(x,y)*pixels;
     private static uint Packed(uint rgb,float opacity)=>
         ((uint)MathF.Round(255*opacity)<<24) | ((rgb & 0xff)<<16) | (rgb & 0xff00) | (rgb>>16);

@@ -3,7 +3,7 @@
     "Author": "pascalial98-hue",
     "Name": "Kinesis · 律动",
     "InternalName": "Kinesis",
-    "AssemblyVersion": "0.4.0.8",
+    "AssemblyVersion": "0.4.0.9",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
@@ -23,7 +23,7 @@
       "庄方宜",
       "ZhuangFangyi"
     ],
-    "Changelog": "0.4.0.8 · 修复部分卫月环境下，动作更新异常后持续显示「正在加载套装」的问题。移动和 GPose 兼容不同的动画控制器字段。切换超时保留原套装，报错时在 /kinesis 窗口点击「复制诊断信息」即可粘贴反馈。修正商店预览图尺寸。",
+    "Changelog": "0.4.0.9 · 点击右上角「−」收为可拖动的悬浮 K 图标，单击图标或输入 /kinesis 展开。收起和展开都有过渡动画。面板可拖出游戏画面，双击标题栏空白处回中。",
     "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/store/zhuang.png",
@@ -37,13 +37,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "AcceptsFeedback": false,
-    "TestingAssemblyVersion": "0.4.0.8",
+    "TestingAssemblyVersion": "0.4.0.9",
     "TestingDalamudApiLevel": 15,
-    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.8/Kinesis.zip",
-    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.8/Kinesis.zip",
-    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.8/Kinesis.zip",
+    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
+    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
+    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798369315
+    "LastUpdate": 1798371810
   }
 ]

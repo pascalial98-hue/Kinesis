@@ -8,7 +8,9 @@ public sealed unsafe partial class Plugin
     private readonly PanelModel menu=new();
     private readonly PanelCanvas surface=new();
     private bool savePending,positioned,reportedSurface;
-    private Vector2 menuAt;
+    private Vector2 menuAt,iconAt,lastWorkPos,iconGrab;
+    private bool folded,iconPlaced,iconDragged,hadAlert;
+    private float fold;
     private float loadingFor;
     private static readonly string[] RegionIds=Enum.GetNames<Zone>().Select(x=>"##kinesis-"+x).ToArray();
     private static readonly string[] GearIds=Enumerable.Range(0,GearsetPage.Last+1).Select(x=>"##kinesis-gear-"+x).ToArray();
@@ -123,6 +125,7 @@ public sealed unsafe partial class Plugin
     private void ClosePanel()
     {
         panel=false;loadingFor=0;
+        folded=iconDragged=false;fold=0;
         FlushChoice();
     }
 
@@ -166,7 +169,7 @@ public sealed unsafe partial class Plugin
         copyUntil=Environment.TickCount64+2500;
     }
     // Separate row below the artwork. Never cover the kit selector, editor or master switch.
-    private void IssueBar(KitIssue report,Vector2 origin,float scale)
+    private void IssueBar(KitIssue report,Vector2 origin,float scale,bool interactive=true)
     {
         var draw=ImGui.GetWindowDrawList();
         var font=ImGui.GetFont();
@@ -179,29 +182,111 @@ public sealed unsafe partial class Plugin
         draw.AddText(font,20*scale,At(116,14),0xffffffff,report.Summary);
         draw.AddText(font,17*scale,At(116,45),0xffdbdbdb,report.Advice);
         var button=At(1015,16);
-        ImGui.SetCursorScreenPos(button);
-        if(ImGui.Button("##KinesisReport",new Vector2(222,48)*scale))CopyReport(report);
-        bool hover=ImGui.IsItemHovered();
-        if(hover)ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        draw.AddRectFilled(button,At(1237,64),ImGui.IsItemActive()?0xffcfd3d3u:hover?0xffffffffu:0xffe3e9e9u);
+        uint color=0xffe3e9e9u;
+        if(interactive)
+        {
+            ImGui.SetCursorScreenPos(button);
+            if(ImGui.Button("##KinesisReport",new Vector2(222,48)*scale))CopyReport(report);
+            if(ImGui.IsItemHovered()){color=0xffffffffu;ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);}
+            if(ImGui.IsItemActive())color=0xffcfd3d3u;
+        }
+        draw.AddRectFilled(button,At(1237,64),color);
         string label=CopyLabel(report);
         draw.AddText(font,19*scale,At(1126-9.5f*label.Length,30),0xff1b1c1d,label);
-        if(ImGui.IsItemFocused() && ImGui.GetIO().NavVisible)
+        if(interactive && ImGui.IsItemFocused() && ImGui.GetIO().NavVisible)
             draw.AddRect(button-2*scale*Vector2.One,At(1239,66),0xff5683ff,0,ImDrawFlags.None,2*scale);
     }
+    // Keep a usable piece of either drag strip, excluding both title buttons.
+    // All coordinates are in main-viewport pixels, even when the game window moves.
+    private void PlacePanel(Vector2 start,Vector2 work,Vector2 size,float scale,float side,bool alert)
+    {
+        if(positioned)
+        {
+            menuAt+=start-lastWorkPos;
+            iconAt+=start-lastWorkPos;
+        }
+        else
+        {
+            menuAt=start+.5f*(work-size);
+            positioned=true;
+        }
+        lastWorkPos=start;
+        var minimize=PanelModel.Bounds(Zone.Minimize);
+        const float grip=80;
+        var visible=new Vector2(grip,PanelModel.Top*.5f)*scale;
+        var min=start+visible-new Vector2(minimize.X,PanelModel.Top)*scale;
+        var max=start+work-visible;
+        menuAt=Vector2.Clamp(menuAt,min,Vector2.Max(min,max));
+        // Bring a newly arrived diagnostic and its copy button into view once.
+        if(alert && !hadAlert)menuAt=Vector2.Clamp(menuAt,start,start+Vector2.Max(Vector2.Zero,work-size));
+        hadAlert=alert;
+        if(!iconPlaced && fold==0)
+            iconAt=menuAt+new Vector2(minimize.X+minimize.W/2,minimize.H/2)*scale-new Vector2(side/2);
+        iconAt=Vector2.Clamp(iconAt,start,start+Vector2.Max(Vector2.Zero,work-new Vector2(side)));
+    }
+
+    private void FloatingButton(Vector2 origin,float side)
+    {
+        var io=ImGui.GetIO();
+        bool clicked=ImGui.InvisibleButton("##KinesisRestore",new Vector2(side));
+        if(ImGui.IsItemActivated())
+        {
+            iconGrab=io.MousePos-origin;
+            iconDragged=false;
+        }
+        bool held=ImGui.IsItemActive();
+        if(held && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && ImGui.IsMousePosValid())
+        {
+            iconDragged=iconPlaced=true;
+            iconAt=io.MousePos-iconGrab;
+        }
+        if(clicked && !iconDragged)folded=false;
+        bool hot=ImGui.IsItemHovered() || held;
+        if(hot)ImGui.SetMouseCursor(held && iconDragged?ImGuiMouseCursor.ResizeAll:ImGuiMouseCursor.Hand);
+        PanelCanvas.Badge(origin,new Vector2(side),Presentation(),1,hot,issue!=null);
+    }
+
+    private void FoldFrame(ImTextureID controls,Vector2 origin,Vector2 extent,float scale,float t,KitIssue? alert)
+    {
+        var p=Presentation();
+        menu.RestPointer();
+        menu.Advance(ImGui.GetIO().DeltaTime,p,Zone.None);
+        float blend=Math.Clamp((t-.64f)/.28f,0,1);
+        if(blend<1)
+        {
+            // Paint the draft and diagnostic as artwork, without registering any live controls.
+            menu.Gearsets.Preview=true;
+            try{surface.Render(controls,origin,scale,menu,p,Activity(),Zone.None);}
+            finally{menu.Gearsets.Preview=false;}
+            if(alert!=null)IssueBar(alert,origin,scale,false);
+        }
+        if(blend>0)PanelCanvas.Badge(origin,extent,p,blend*blend*(3-2*blend),false,alert!=null);
+    }
+
     private void ThemedPanel(ImTextureID controls)
     {
         var viewport=ImGui.GetMainViewport();
+        if(viewport.WorkSize.X<=0 || viewport.WorkSize.Y<=0)return;
+        var io=ImGui.GetIO();
         var alert=issue;
-        float scale=PanelModel.WindowScale(ImGui.GetFontSize(),viewport.WorkSize.X,viewport.WorkSize.Y,alert!=null);
+        var work=viewport.WorkSize;
+        float font=ImGui.GetFontSize();
+        float normal=PanelModel.WindowScale(font,work.X,work.Y);
+        float scale=alert==null?normal:PanelModel.WindowScale(font,work.X,work.Y,true);
         float height=PanelModel.H+(alert==null?0:PanelModel.AlertHeight);
         Vector2 size=new(MathF.Ceiling(PanelModel.W*scale),MathF.Ceiling(height*scale));
-        Vector2 start=viewport.WorkPos;
-        Vector2 room=Vector2.Max(Vector2.Zero,viewport.WorkSize-size);
-        if(!positioned){menuAt=start+.5f*room;positioned=true;}
-        menuAt=Vector2.Clamp(menuAt,start,start+room);
-        ImGui.SetNextWindowSize(size,ImGuiCond.Always);
-        ImGui.SetNextWindowPos(menuAt,ImGuiCond.Always);
+        float side=Math.Clamp(MathF.Round(54*normal),40,80);
+        PlacePanel(viewport.WorkPos,work,size,scale,side,alert!=null);
+        fold=Math.Clamp(fold+Math.Clamp(io.DeltaTime,0,.1f)*(folded?1/.22f:-1/.25f),0,1);
+        float t=fold*fold*(3-2*fold);
+        // Uniform scale keeps portraits and type in proportion until the square badge takes over.
+        float ratio=float.Lerp(1,side/size.X,t);
+        Vector2 extent=Vector2.Max(new Vector2(side),Vector2.Round(size*ratio));
+        Vector2 center=Vector2.Lerp(menuAt+size*.5f,iconAt+new Vector2(side*.5f),t);
+        // Prevent ImGui multi-viewport mode from creating a separate OS window off the edge.
+        ImGui.SetNextWindowViewport(viewport.ID);
+        ImGui.SetNextWindowSize(extent,ImGuiCond.Always);
+        ImGui.SetNextWindowPos(center-extent*.5f,ImGuiCond.Always);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding,Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize,0f);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding,0f);
@@ -216,7 +301,13 @@ public sealed unsafe partial class Plugin
             {
                 if(!active)return;
                 Vector2 origin=ImGui.GetWindowPos();
-                var io=ImGui.GetIO();
+                if(fold>0)
+                {
+                    // No full-size hidden buttons, text input or stale hit areas while folded.
+                    if(fold==1)FloatingButton(origin,side);
+                    else FoldFrame(controls,origin,extent,scale*ratio,t,alert);
+                    return;
+                }
                 var pointer=(io.MousePos-origin)/scale;
                 if(ImGui.IsWindowHovered())menu.Aim(pointer.X,pointer.Y);
                 else menu.RestPointer();
@@ -230,12 +321,14 @@ public sealed unsafe partial class Plugin
                 void DragHeader(string id,float x,float width)
                 {
                     ImGui.SetCursorScreenPos(origin+new Vector2(x,0)*scale);
-                    ImGui.InvisibleButton(id,new Vector2(width,52)*scale);
-                    if(ImGui.IsItemActive())menuAt+=io.MouseDelta;
+                    ImGui.InvisibleButton(id,new Vector2(width,PanelModel.Top)*scale);
+                    if(ImGui.IsItemActivated() && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                        menuAt=viewport.WorkPos+.5f*(viewport.WorkSize-size);
+                    else if(ImGui.IsItemActive() && !ImGui.IsItemActivated())menuAt+=io.MouseDelta;
                     if(ImGui.IsItemHovered()||ImGui.IsItemActive())ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
                 }
                 DragHeader("##KinesisMove",0,link.X);
-                DragHeader("##KinesisMoveEnd",link.Right,1194-link.Right);
+                DragHeader("##KinesisMoveEnd",link.Right,PanelModel.Bounds(Zone.Minimize).X-link.Right);
                 if(ImGui.IsWindowFocused() && !ImGui.IsAnyItemActive() && ImGui.IsKeyPressed(ImGuiKey.Escape,false))
                     menu.Escape();
                 for(Zone z=Zone.Close;z<Zone.Count;z++)
@@ -271,7 +364,8 @@ public sealed unsafe partial class Plugin
                     }
                     else if(hit)
                     {
-                        prefs=menu.Click(z,prefs);
+                        if(z==Zone.Minimize)folded=true;
+                        else prefs=menu.Click(z,prefs);
                         break;
                     }
                 }

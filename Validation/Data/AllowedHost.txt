@@ -2,6 +2,8 @@ Actor.Sample -> FFXIVClientStructs.FFXIV.Common.Component.BGCollision.BGCollisio
 Dalamud
 Dalamud.Bindings.ImGui
 FFXIVClientStructs
+GearsetReader.Read -> FFXIVClientStructs.FFXIV.Client.UI.Misc.RaptureGearsetModule.get_Entries
+GearsetReader.Read -> FFXIVClientStructs.FFXIV.Client.UI.Misc.RaptureGearsetModule.Instance
 GamePhase.Observe -> FFXIVClientStructs.FFXIV.Client.System.Resource.Handle.PartialAnimationPackResourceHandle.Animation.get_Name
 InteropGenerator.Runtime
 LocalAnimation.ApplyPortrait -> FFXIVClientStructs.FFXIV.Client.Graphics.Render.PartialSkeleton.GetHavokPose
@@ -50,6 +52,7 @@ Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.get_I
 Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Game.Control.MoveControl.MoveController.get_IsSwimming
 Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.GetModelType
 Plugin.Allowed -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
+Plugin.Covered -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.DrawObject.get_IsVisible
 Plugin.AnyNewInput -> FFXIVClientStructs.FFXIV.Client.System.Input.KeyboardInputData.get_KeyState
 Plugin.Budget -> FFXIVClientStructs.FFXIV.Client.System.Framework.Framework.Instance
 Plugin.Dispose -> Dalamud.Plugin.Services.ICommandManager.RemoveHandler
@@ -128,8 +131,14 @@ PropHost.LoadNext -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.Cre
 PropHost.LoadNext -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.set_IsVisible
 PropHost.Place -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.set_IsVisible
 PropHost.Place -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.SetTransparency
-PropHost.Place -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.UpdateCulling
-PropHost.Place -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.UpdateTransforms
+PropHost.Refresh -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.set_IsTransformChanged
+PropHost.Refresh -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.UpdateCulling
+PropHost.Refresh -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.UpdateTransforms
 PropHost.Destroy -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.set_IsVisible
 PropHost.Destroy -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.CleanupRender
 PropHost.Destroy -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.Dtor
+Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.Instance
+Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObjectManager.ObjectArrays.get_IndexSorted
+Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.CharacterBase.GetModelType
+Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject.IsCharacter
+Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.Alpha

@@ -139,16 +139,19 @@ internal static class AssemblyAudit
         Check(graphics.SequenceEqual(File.ReadAllLines(Data("AllowedMedia.txt")).Order()),"unexpected media API");
         var integrationFile=Data("AllowedIntegration.txt");
         Check(File.Exists(integrationFile) && File.ReadAllLines(integrationFile).Order().SequenceEqual(integration),"unexpected adapter path");
+        const string alpha="Plugin.ApplyVeil -> FFXIVClientStructs.FFXIV.Client.Game.Character.Character.Alpha";
         var boneStores=nativeWrites.Where(x=>x.StartsWith("LocalAnimation.Commit -> ") && x.Contains(".Havok.")).ToArray();
         const string own="PropHost.Move -> FFXIVClientStructs.FFXIV.Client.Graphics.Scene.BgObject.";
         Check(boneStores.Length==7 && nativeWrites.Except(boneStores).Order().SequenceEqual(
-            new[]{own+"Position",own+"Rotation",own+"Scale"}),"unexpected external stores");
+            new[]{alpha,own+"Position",own+"Rotation",own+"Scale"}.Order()),"unexpected external stores");
         Check(!writes.Any(x=>x.StartsWith("PropHost.") && x.Contains(" -> stind.")) &&
             calls.Count(x=>x.EndsWith(".BgObject.Create"))==1 && calls.Count(x=>x.EndsWith(".BgObject.Dtor"))==1 &&
             calls.Count(x=>x.EndsWith(".BgObject.CleanupRender"))==1,"scene lifetime or indirect store changed");
+        Check(nativeWrites.Count(x=>x==alpha)==1 && !calls.Any(x=>x.EndsWith(".CharacterBase.SetTransparency")),
+            "unreviewed character appearance path");
         var reviewed=File.ReadAllLines(Data("AllowedHost.txt")).ToHashSet(StringComparer.Ordinal);
         var imports=references.Concat(api).Concat(nativeWrites).ToArray();
-        Check(reviewed.SetEquals(imports) && nativeWrites.Length==10,
+        Check(reviewed.SetEquals(imports) && nativeWrites.Length==11,
             "host boundary changed: "+string.Join(", ",imports.Where(x=>!reviewed.Contains(x))));
         var indirect=writes.Where(x=>(x.StartsWith("LocalAnimation.") || x.StartsWith("Plugin.") || x.StartsWith("GamePhase.")) &&
             x.Contains(" -> stind.")).Order().ToArray();
@@ -160,6 +163,6 @@ internal static class AssemblyAudit
             Check(!new[]{"FFXIVClientStructs","Dalamud.","System.Net.","System.Diagnostics.Process","unsafe ","DllImport","LibraryImport","File.Write","InvokeFunc("}.Any(source.Contains),
                 "non-local dependency in pure animation code");
         }
-        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground + 1 local airborne footfall filter, zero sound mixer hooks (no game sound creation or game gain changes), {boneStores.Length} Havok component writes, 3 owned BG stores, 4 temporary resource IPC calls, 2 ground axis outputs. No packet, actor transform setter, key injection or native import references.");
+        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground + 1 local airborne footfall filter, zero sound mixer hooks (no game sound creation or game gain changes), {boneStores.Length} Havok component writes, 3 owned BG stores, 1 checked character opacity store, 4 temporary resource IPC calls, 2 ground axis outputs. No packet, actor transform setter, key injection or native import references.");
     }
 }

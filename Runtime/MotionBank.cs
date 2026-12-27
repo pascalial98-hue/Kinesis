@@ -102,7 +102,9 @@ internal sealed class MotionBank
     private readonly Clip?[,,] byState = new Clip[4, 4, 2];
     internal readonly TurnBank Turns;
     internal readonly PawLibrary Theatre;
+    internal readonly KelubiGrip? Knife;
     internal readonly StaffLibrary? Staff;
+    internal readonly ThunderLibrary? Thunder;
     internal Clip Paw => Clips["paw_hold"];
     internal Clip Lead => Clips["run_start"];
     internal Clip Cycle(Gait gait) => loops[(int)gait];
@@ -129,6 +131,7 @@ internal sealed class MotionBank
         Turns=new(Kit,Joints.Length);
         Theatre=new(Kit,Joints.Length);Directions=new(Kit,Joints.Length);
         if(Kit.Staff)Staff=new(Kit,Joints.Length);
+        if(Kit.Thunder)Thunder=new(Kit,Joints.Length);
         var used = new HashSet<string>();
         var channels=new HashSet<byte>();
         for (int j = 0; j < Joints.Length; ++j)
@@ -144,6 +147,7 @@ internal sealed class MotionBank
             Joints[1].Index!=3 || Joints[1].Name!="j_kosi" || Joints[1].Parent!="n_hara" ||
             !Joints.Any(j=>j.Index==63 && j.Name=="j_kami_b")) throw new InvalidDataException("Pose channels");
         Posture=new(Joints);
+        if(Kit==Catalog.Gilberta && Staff!=null)Staff.FitRider(Joints);
         // The second set already has fitted shoulders and a two-hand grip solve.
         var shoulders=fitShoulders && !Kit.FittedShoulders?new ShoulderFit(Joints):null;
         SideSteps=new(this,shoulders);Jumps=new(Kit,Joints.Length);
@@ -160,6 +164,7 @@ internal sealed class MotionBank
         if (stream.ReadByte() != -1 || loops.Any(c => c == null) || LeaderInvalid())
             throw new InvalidDataException("Incomplete bank");
         shoulders?.Embedded(this);
+        if(Kit==Catalog.First)Knife=new(this);
         foreach (var from in Enum.GetValues<Gait>())
         foreach (var to in Enum.GetValues<Gait>())
         {

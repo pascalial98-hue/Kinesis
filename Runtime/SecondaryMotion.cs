@@ -85,8 +85,8 @@ internal sealed class SecondaryMotion(MotionBank bank)
             var p=pose[i];
             // The optional ears retain their existing partial influence even
             // on the staff, so a native jump inherits the visible result.
-            if(b.Part==Part.Ears && frame.Staff.Active)
-                p.Rotation=Quaternion.Slerp(p.Rotation,frame.Staff.Rotation(i),frame.Staff.Weight);
+            if(b.Part==Part.Ears && frame.Aerial.Active)
+                p.Rotation=Quaternion.Slerp(p.Rotation,frame.Aerial.Rotation(i),frame.Aerial.Weight);
             p.Rotation=Quaternion.Normalize(Exp(angles[i])*p.Rotation);
             var weight=frame.Tree.Mask.Secondary;
             float mix=gain+(1-gain)*.65f*weight*Math.Min(1,1.6f*gain);

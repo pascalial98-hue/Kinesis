@@ -15,15 +15,17 @@ public sealed unsafe partial class Plugin
     private int audioErrors;
     private PropSession? propSession;
     private PropHost? propHost;
+    private Settings PlaybackOptions()=>config.Options() with {ThunderEnabled=config.ThunderEnabled && !graphicsFailure};
     private void UpdateSceneProps(in AnimationFrame frame)
     {
+        if(show.HasThunder){UpdateVeil(frame);return;}
         if(!frame.Active || !config.Enabled || frame.Input.Jump.Known){propSession?.Stop();return;}
-        bool warm=show.HasStaff && !frame.Staff.Active && frame.Input.Binding.Gait==Gait.Sprint &&
+        bool warm=show.HasStaff && !frame.Aerial.Active && frame.Input.Binding.Gait==Gait.Sprint &&
             frame.Motion.MovingFor>=1 && frame.State.Node==Node.Stride && !frame.Input.Travel.Stop;
         bool idle=bank.Kit==Catalog.First && config.Idle && frame.State.Node==Node.Story &&
             frame.State.Group==Branch.Performance && frame.Input.Input==StrideKey.None &&
             !frame.Input.AutoRun && !frame.Motion.Moving;
-        if(!warm && !idle && !(frame.Staff.Active && frame.Staff.Opacity>.002f))
+        if(!warm && !idle && !(frame.Aerial.Active && frame.Aerial.Opacity>.002f))
         {propSession?.Stop();return;}
         propHost??=new(pi,log,show);
         propSession??=new(propHost,show);
@@ -35,7 +37,7 @@ public sealed unsafe partial class Plugin
     }
     private void StopShow()
     {
-        propSession?.Stop();
+        Unveil();propSession?.Stop();
         loggedCycle=0;loggedSession=0;cues.Reset();voice?.Stop();lastScene=0;
     }
     private void DisposeShow()
@@ -87,14 +89,14 @@ public sealed unsafe partial class Plugin
     private void UpdateShow(in AnimationFrame frame)
     {
         UpdateSceneProps(frame);
-        bool flying=frame.Staff.Active;
+        bool flying=frame.Aerial.Active;
         if(!config.Enabled || frame.Input.Jump.Known ||
            (!flying && (!config.Idle || frame.State.Group!=Branch.Performance || frame.Input.Input!=StrideKey.None ||
             frame.Input.AutoRun || frame.Motion.Moving)))
         {if(lastScene!=0)StopShow();return;}
         // Gilberta has no idle voice. Flight effects have their own timing
         // and follow the same game and foreground gates as local performances.
-        float gain=flying?PrepareAudio(frame.Staff.Volume):show.HasStaff?0:PrepareAudio();
+        float gain=flying?PrepareAudio(frame.Aerial.Volume):show.HasStaff?0:PrepareAudio();
         var shot=visual.PerformancePose();
         var t=shot.Time;
         if(!t.Matches(frame))
@@ -106,7 +108,7 @@ public sealed unsafe partial class Plugin
         if(t.Cycle!=loggedCycle || t.Serial!=loggedSession)
         {
             loggedSession=t.Serial;loggedCycle=t.Cycle;cueCount=0;
-            log.Information($"Kinesis stage {t.Node} staff={flying} session={t.Serial} cycle={t.Cycle}, face={visual.FaceReady}.");
+            log.Information($"Kinesis stage {t.Node} aerial={flying} thunder={t.Aerial.Thunder} session={t.Serial} cycle={t.Cycle}, face={visual.FaceReady}.");
         }
         var tick=cues.Read(t,gain>0 && voice!=null);
         try
@@ -114,7 +116,8 @@ public sealed unsafe partial class Plugin
             if(tick.Stop)voice?.Stop();
             if(tick.Sound>=0)
             {
-                voice!.Play(show.Sounds[tick.Sound],tick.SkipBytes,gain);
+                var bed=show.HasThunder && tick.Sound is 2 or 3?show.Sounds[3]:null;
+                voice!.Play(show.Sounds[tick.Sound],tick.SkipBytes,gain,bed);
                 audioErrors=0;
                 if(tick.Resumed)
                 {

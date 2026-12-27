@@ -5,8 +5,9 @@ namespace Kinesis;
 // keys listed by the build, never a path supplied by the user's settings.
 internal enum RestStyle { Paw, Repose }
 internal sealed record MotionKit(string Id,string Title,string Prefix,bool Staff=false,
-    bool HostTail=false,RestStyle Rest=RestStyle.Paw,bool FittedShoulders=false,int IdleJumpFrames=85)
+    bool HostTail=false,RestStyle Rest=RestStyle.Paw,bool FittedShoulders=false,int IdleJumpFrames=85,bool Thunder=false)
 {
+    internal bool HasAerial=>Staff || Thunder;
     internal Stream Open(string leaf)
     {
         if(leaf.IndexOfAny(['/','\\',':'])>=0 || leaf.Contains("..", StringComparison.Ordinal))
@@ -23,7 +24,10 @@ internal static class Catalog
     internal const string GilbertaId="gilberta";
     internal static readonly MotionKit Gilberta=new(GilbertaId,"洁尔佩塔","Gilberta",
         Staff:true,HostTail:true,Rest:RestStyle.Repose,FittedShoulders:true,IdleJumpFrames:87);
-    internal static readonly IReadOnlyList<MotionKit> Kits=Array.AsReadOnly<MotionKit>([First,Gilberta]);
+    internal const string ZhuangId="zhuangfangyi";
+    internal static readonly MotionKit Zhuang=new(ZhuangId,"庄方宜","ZhuangFangyi",
+        HostTail:true,Rest:RestStyle.Repose,FittedShoulders:true,Thunder:true);
+    internal static readonly IReadOnlyList<MotionKit> Kits=Array.AsReadOnly<MotionKit>([First,Gilberta,Zhuang]);
     internal static string? CurrentId(string? id)=>string.Equals(id,LegacyId,StringComparison.OrdinalIgnoreCase)?First.Id:id;
     internal static MotionKit Resolve(string? id) =>
         Kits.FirstOrDefault(k=>string.Equals(k.Id,CurrentId(id),StringComparison.OrdinalIgnoreCase))??First;

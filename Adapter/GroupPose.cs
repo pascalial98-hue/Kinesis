@@ -52,7 +52,7 @@ internal static unsafe class PhotoActor
         var result=new PhotoBeat(speed);
         var sk=model->Skeleton;
         if(sk==null || sk->PartialSkeletonCount is 0 or >64 || sk->PartialSkeletons==null)return result;
-        ref var list=ref sk->PartialSkeletons[0].AnimationControllers;
+        ref var list=ref sk->PartialSkeletons[0].AnimationControllersFixed;
         if(list.Count>256)return result;
         float best=0;
         foreach(var item in list)
@@ -126,7 +126,8 @@ public sealed unsafe partial class Plugin
         var actor=PhotoActor.Find(id,local,out var reason);
         if(actor==null){WaitPhoto(reason??"等待本机分身");return;}
         var model=actor->GetCharacterBase();
-        if(model==null || (nint)actor->DrawObject!=(nint)model || !actor->DrawObject->IsVisible ||
+        if(model==null || (nint)actor->DrawObject!=(nint)model ||
+           (!actor->DrawObject->IsVisible && !Covered(actor,model,true,true)) ||
            model->GetModelType()!=CharacterBase.ModelType.Human || model->Skeleton==null ||
            !Midlander.Supports((int)((Human*)model)->RaceSexId))
         {WaitPhoto("等待分身骨架");return;}
@@ -156,12 +157,16 @@ public sealed unsafe partial class Plugin
             actor->Rotation,yaw,float.NaN,default,StrideKey.None);
         if(!input.Valid){WaitPhoto("等待分身位置");return;}
         var beat=PhotoActor.Beat(actor,model);
+        // A fully culled rig may not advance its skeletal cursor. Keep
+        // the copy's actual time scale, including explicit GPose pause.
+        bool carried=Covered(actor,model,true);
+        if(carried && !actor->DrawObject->IsVisible)beat=new(beat.Speed);
         float step=photoClock.Step(beat,tick);
         bool applied=visual.PhotoApplied;
         if(applied && !photoBound)
         {
             photoBound=true;
-            log.Information($"Kinesis GPose bound slot={PhotoOwner.Slot}, body={body:D4}, {current.State.Node}, staff={current.Staff.Active}, cycle={current.Cycle}, frame={PerformanceTime.At(current).Frame:F2}, speed={beat.Speed:F2}, cursor={beat.HasCursor}.");
+            log.Information($"Kinesis GPose bound slot={PhotoOwner.Slot}, body={body:D4}, {current.State.Node}, staff={current.Aerial.Active}, cycle={current.Cycle}, frame={PerformanceTime.At(current).Frame:F2}, speed={beat.Speed:F2}, cursor={beat.HasCursor}.");
         }
         // Once per delayed binding. Include no player identifiers or positions.
         if(!applied && !photoBound && photoWaitingSince!=0 && Environment.TickCount64-photoWaitingSince>=900 && photoNotes>0)
@@ -180,18 +185,18 @@ public sealed unsafe partial class Plugin
                 log.Information($"Kinesis GPose pause={paused}, speed={beat.Speed:F2}, cursor={beat.HasCursor}, frame={PerformanceTime.At(current).Frame:F2}.");
             }
         }
-        if(applied && paused && step==0 && current.Active && visual.HoldPhoto(key.Actor,model))
+        if(applied && paused && step==0 && current.Active && !carried && visual.HoldPhoto(key.Actor,model))
         {
             UpdateSceneProps(current);
             state="集体动作 · 暂停";
             return;
         }
-        var frame=photo.Play(input,applied?step:0,config.Options());
+        var frame=photo.Play(input,applied?step:0,PlaybackOptions());
         if(!frame.Active){WaitPhoto("等待动作");return;}
         if(!applied && frame.Tree.JoinSeconds!=0)frame=frame with {Tree=frame.Tree with {JoinSeconds=0}};
         current=frame;
         state="集体动作 · "+(paused?"暂停":Label(frame));
         if(!paused)UpdateShow(frame);else UpdateSceneProps(frame);
-        visual.Submit(key.Actor,key.Entity,PhotoOwner.Slot,model,frame,config.Values,body,config.HeightCm,photo:id);
+        visual.Submit(key.Actor,key.Entity,PhotoOwner.Slot,model,frame,config.Values,body,config.HeightCm,photo:id,covered:Covered(actor,model,true));
     }
 }

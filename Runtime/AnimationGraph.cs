@@ -7,6 +7,7 @@ namespace Kinesis;
 internal sealed class AnimationGraph(MotionBank bank)
 {
     private readonly IntentTracker intent=new();
+    private readonly ThunderClock? thunder=bank.Thunder is {} lightning?new(lightning):null;
     private readonly StaffClock? glide=bank.Staff is {} tracks?new(tracks):null;
     private readonly StrideClock stride=new();
     private readonly JumpPath jump=new(bank.Jumps);
@@ -35,6 +36,7 @@ internal sealed class AnimationGraph(MotionBank bank)
     private Side previewSide;
     internal int Transitions {get;private set;}
     internal int Pivots {get;private set;}
+    internal float ThunderGap=>thunder?.PendingSeconds??0;
     internal int Sprints {get;private set;}
     internal int Stops {get;private set;}
     internal int Interrupts {get;private set;}
@@ -47,7 +49,7 @@ internal sealed class AnimationGraph(MotionBank bank)
 
     internal void Clear()
     {
-        glide?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
+        glide?.Clear();thunder?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
         turnKey=sidePivot=StrideKey.None;lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
         lead=brakingFrom=0;
@@ -58,14 +60,14 @@ internal sealed class AnimationGraph(MotionBank bank)
     internal AnimationFrame Tick(in FrameInput f,Settings opt,PlantHint foot)
     {
         var frame=TickGround(f,opt,foot);
-        if(glide==null)return frame;
+        if(glide==null && thunder==null)return frame;
         if(!frame.Active || frame.State.Group==Branch.Jump || f.Jump.Known ||
             !opt.Transitions || (opt.Profile??MotionProfile.Authored)!=MotionProfile.Authored)
         {
-            glide.Clear();
+            glide?.Clear();thunder?.Clear();
             return frame;
         }
-        return frame with {Staff=glide.Advance(frame)};
+        return frame with {Aerial=thunder!=null?thunder.Advance(frame,opt.ThunderEnabled):glide!.Advance(frame)};
     }
 
     private AnimationFrame TickGround(in FrameInput f,Settings opt,PlantHint foot)
@@ -100,7 +102,7 @@ internal sealed class AnimationGraph(MotionBank bank)
             preview=Gait.Idle;
             return jump.Sample(key,reason,age,f,m,opt,adaptive) with {BodyInertia=inertia};
         }
-        stationary=(m.Moving || opt.BuiltInIdle && f.Input!=StrideKey.None)?0:Math.Min(120,stationary+dt);
+        stationary=(m.Moving || thunder?.Active==true || opt.BuiltInIdle && f.Input!=StrideKey.None)?0:Math.Min(120,stationary+dt);
         // The outgoing binding can disappear before motion reaches zero.
         // Only actual forward travel qualifies for a forward stop. Keep
         // the last approach through the idle / strafe crossfade.
@@ -153,6 +155,10 @@ internal sealed class AnimationGraph(MotionBank bank)
         if(key.Node==Node.Pivot && !metered && !f.Travel.Pivot)
             clock=warp.MatchDistance(key,m,clock,age,sourceRate,dt);
         var next=jumpEdge.Requested?jumpEdge:Decide(f,opt,m);
+        // Absorb the ground brake under the landing. Releasing the overlay
+        // into the tail of a longer sprint brake would cause a second stop.
+        if(next.Node==Node.Brake && thunder?.OwnsBrake==true)
+            next=new(Node.Idle,Gait.Idle,Change.Settle);
         // A UI comparison request must never tear down a blend mid-step.
         if(next.Requested || !opt.Transitions)adaptive=opt.Adaptive && opt.Transitions && !profile.StockOnly;
         if(!adaptive && foot.Body.Pose.Ready)foot=foot with {Body=default};

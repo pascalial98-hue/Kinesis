@@ -65,7 +65,8 @@ internal sealed class PhotoPlayback(MotionBank bank)
     private long stamp;
     private StateKey state;
     private PoseTree initial;
-    private StaffFrame ride;
+    private AerialFrame ride;
+    private double releaseStart;
     private TurnClip? turn;
     private Warp sourceWarp;
     private double lifetime,age,clock,section,phase;
@@ -85,7 +86,7 @@ internal sealed class PhotoPlayback(MotionBank bank)
         if(Open || !id.Valid || !frame.Active)return;
         // Entering the camera can cancel sprint a couple of ticks before
         // GPose is reported. Don't suppress a real dismount already in progress.
-        if(frame.Staff is { Exiting:true,Release:<.06f } && saved.Staff is {Active:true,Exiting:false} &&
+        if(frame.Aerial is { Exiting:true,Release:<.06f } && saved.Aerial is {Active:true,Exiting:false} &&
            id==origin && now-stamp is >=0 and <=85)return;
         origin=id;stamp=now;saved=frame;
     }
@@ -97,14 +98,14 @@ internal sealed class PhotoPlayback(MotionBank bank)
             (idle || saved.State.Group!=Branch.Performance);
         var last=fresh?saved:default;
         saved=default;origin=id;Open=true;
-        lifetime=section=0;join=0;
+        lifetime=section=releaseStart=0;join=0;
         state=fresh?last.State:new(Node.Idle,Gait.Idle,PivotMode.None,Side.Right,1);
         initial=last.Tree with {JoinSeconds=0};
         sourceWarp=last.Warp;
         depth=fresh?last.Depth:1;
         visualYaw=heading=Wrap(last.Warp.Heading-last.Input.RigYaw)*last.Warp.Authority;
         turn=state.Turning && last.Tree.Root.Valid?bank.Turns.Get(TurnBank.Kind(state),state.Side):null;
-        ride=bank.Staff!=null?last.Staff:default;
+        ride=bank.Kit.HasAerial?last.Aerial:default;
         seatHeading=ride.Active?Wrap(ride.Heading-last.Input.RigYaw):0;
         phase=initial.Basis.Phase;
         rate=initial.Basis.Rate is >.05f and <5?initial.Basis.Rate:1/GroundGait.Period();
@@ -183,7 +184,8 @@ internal sealed class PhotoPlayback(MotionBank bank)
         }
         var a=initial.Action;
         clock+=delta*(double)(a.Rate>0?a.Rate:1);
-        if(state.Node==Node.Idle && settings.AutoPaw && clock>=settings.IdleDelay)
+        if(state.Node==Node.Idle && ride.IsThunder)clock=0;
+        else if(state.Node==Node.Idle && settings.AutoPaw && clock>=settings.IdleDelay)
             Switch(Node.PawIntro,clock-settings.IdleDelay);
         else if(a.Clip is {} part)
         {
@@ -268,11 +270,30 @@ internal sealed class PhotoPlayback(MotionBank bank)
         float calm=1-Ease((float)section/.26f);
         var warp=new Warp(Wrap(input.RigYaw+yaw),Math.Abs(yaw)>.000001f?1:0,
             sourceWarp.Look*calm,default,1,sourceWarp.Impact*calm,sourceWarp.Lean*calm);
-        StaffFrame staff=default;
+        AerialFrame staff=default;
         if(ride.Active)
         {
-            double release=ride.Exiting?ride.Release+lifetime:-1;
-            if(release*60>=StaffClock.ExitFrames)ride=default;
+            // Carry an already selected return even when switching the effect
+            // off was what initiated it. A local toggle must not skip the jump.
+            if(ride.IsThunder && !ride.Exiting && !options.ThunderEnabled)
+            {
+                releaseStart=lifetime;
+                ride=ride with {Release=0,Thunder=GroundGait switch
+                {Gait.Idle=>ThunderMode.Stand,Gait.Sprint=>ThunderMode.Sprint,_=>ThunderMode.Jog}};
+            }
+            double release=ride.Exiting?ride.Release+lifetime-releaseStart:-1;
+            if(ride.IsThunder)
+            {
+                if(release>=ThunderClock.Duration(ride.Thunder,ride.EarlyReturn) && lifetime>releaseStart)ride=default;
+                else
+                {
+                    float from=Math.Max(12,ride.Release*60);
+                    float aligned=seatHeading+Wrap(yaw-seatHeading)*Ease(((float)release*60-from)/Math.Max(1,43-from));
+                    staff=ThunderClock.Sample(bank.Thunder!,ride.Serial,ride.Side,ride.Age+lifetime,
+                        release,Wrap(input.RigYaw+aligned),ride.Thunder,ride.EarlyReturn);
+                }
+            }
+            else if(release*60>=StaffClock.ExitFrames)ride=default;
             else
             {
                 float facing=seatHeading;
@@ -282,6 +303,6 @@ internal sealed class PhotoPlayback(MotionBank bank)
             }
         }
         return new(state,Change.Synchronize,(float)age,tree,warp,input,default,0,depth,
-            options.Secondary,Cycle:cycle,Staff:staff);
+            options.Secondary,Cycle:cycle,Aerial:staff);
     }
 }

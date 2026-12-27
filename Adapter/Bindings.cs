@@ -147,9 +147,11 @@ internal sealed class PhaseBridge
     private float age;
     internal int Held { get; private set; }
     private JumpSignal air;
-    private float missing;
+    private float missing,slower,coveredPhase=-1;
+    private Gait coveredGait;
+    private bool coveredStride;
     private JumpSignal fadingContact;
-    internal void Reset() { valid=false; age=missing=0; air=fadingContact=default; }
+    internal void Reset() { valid=false; age=missing=slower=0;coveredPhase=-1;coveredStride=false; air=fadingContact=default; }
 
     // A new launch can overlap the outgoing contact. Only mask the
     // *same* advancing contact clock. A restarted clock wins at once,
@@ -170,7 +172,7 @@ internal sealed class PhaseBridge
         return live.Jump;
     }
     internal bool TryMotion(in Bindings live,bool jumping,bool enabled,float speed,float dt,
-        out Playback result,out JumpSignal signal)
+        out Playback result,out JumpSignal signal,bool coveredThunder=false)
     {
         result=default;signal=default;
         if(live.Blocked || !float.IsFinite(speed) || dt is not (>=.00035f and <=.095f) ||
@@ -188,6 +190,28 @@ internal sealed class PhaseBridge
                 result=previous;signal=air;Held++;return true;
             }
             if(air.Known)Reset();
+            // A transparent body can lose the ground control, or leave
+            // its cursor frozen on the final sprint frame. Use measured
+            // speed only for that case. Any new ground pose wins at once.
+            var observed=coveredThunder && live.Valid?live.Select(speed>.14f):default;
+            // A swap can report one genuine Idle sample before culling the
+            // control. Keep eligibility only through this already hidden
+            // flight. Never infer a new launch or override a live downshift.
+            coveredStride=coveredThunder && valid && (coveredStride || previous.Gait==Gait.Sprint);
+            bool frozen=observed.Gait==coveredGait && observed.Phase==coveredPhase &&
+                (observed.Gait==Gait.Sprint || observed.Gait==Gait.Idle && speed>=7.12f);
+            coveredPhase=coveredThunder && live.Valid?observed.Phase:-1;
+            coveredGait=observed.Gait;
+            if(coveredStride && (!live.Valid || frozen) && !previous.Paw && !observed.Paw &&
+               previous.Strafe==0 && !live.NativeStrafe)
+            {
+                slower=speed<7.12f?slower+dt:0;
+                var measured=slower<.055f?Gait.Sprint:speed<=.35f?Gait.Idle:speed<3.55f?Gait.Walk:Gait.Run;
+                var phase=MotionMath.Frac(previous.Phase+dt/measured.Period());
+                result=previous=new(measured,phase);
+                age=0;Held++;return true;
+            }
+            slower=0;
             return Try(live,speed,dt,out result);
         }
         if(current.Known)

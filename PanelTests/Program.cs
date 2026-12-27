@@ -20,6 +20,22 @@ public sealed unsafe partial class Plugin
     private bool panel=true;
     private readonly Host pi=new(),log=new(),bank=new();
     private Configuration config=new();
+    private int CurrentGearset=8;
+    private bool HasGearsetOwner=true;
+    private readonly List<GearsetRule> GearRules=new();
+    private string? BoundKit(int number)=>GearsetRules.KitFor(GearRules,number);
+    private uint RulesVersion;
+    private int RuleConflict(int editing,string text)=>GearsetRules.Conflict(GearRules,editing,text);
+    private bool SaveRule(int editing,string text,string kit)
+    {
+        Check(HasGearsetOwner && GearsetRules.Save(GearRules,editing,text,kit),"invalid save");
+        RulesVersion++;return true;
+    }
+    private bool DeleteRule(int editing)
+    {
+        Check(HasGearsetOwner && GearsetRules.Delete(GearRules,editing),"invalid deletion");
+        RulesVersion++;return true;
+    }
     private bool loadingKit;
     private string? requested;
     private void ChooseKit(string id){requested=id;loadingKit=true;}
@@ -35,7 +51,7 @@ public sealed unsafe partial class Plugin
     {
         if(!ok)throw new InvalidDataException(why);
     }
-    private int frames;
+    private int frames,peakVertices;
     private float scale;
     private void Frame()
     {
@@ -47,7 +63,10 @@ public sealed unsafe partial class Plugin
         var data=ImGui.GetDrawData();
         frames++;
         if(panel && frames>1)
+        {
             Check(data.CmdListsCount>0 && data.TotalVtxCount>=12,"empty geometry");
+            peakVertices=Math.Max(peakVertices,data.TotalVtxCount);
+        }
     }
     private void Point(float x,float y)
     {
@@ -80,13 +99,71 @@ public sealed unsafe partial class Plugin
         Check(menuAt.X>=0 && menuAt.Y>=0 && menuAt.X+scale*PanelModel.W<=w && menuAt.Y+scale*PanelModel.H<=h,"fit");
         // Real pointer coordinates detect stale hotspots independently of the rectangles under test.
         void Tap(float x,float y){Point(x,y);Hold(true);Hold(false);Frame();}
+        var origin=menuAt;
+        var page=menu.Gearsets;
+        void Entry(string digits)
+        {
+            Tap(900,172);
+            if(digits.Length==0){io.AddKeyEvent(ImGuiKey.Backspace,true);Frame();io.AddKeyEvent(ImGuiKey.Backspace,false);}
+            else foreach(char c in digits)io.AddInputCharacter(c);
+            Frame();Frame();
+            Check(page.Entry==digits,"manual entry "+digits+" actual "+page.Entry);
+        }
+        Tap(841,25);Check(page.Open && page.Equipped==8 && menuAt==origin,"gearset tab");
+        Entry("1,3,8-12");
+        Point(325,580);Point(1210,75);Point(940,168);
+        for(int i=0;i<30;i++)Frame();
+        Check(page.Entry=="1,3,8-12" && page.Open && menuAt==origin,"pointer motion disturbed rule entry");
+        Tap(907,255);
+        Check(RulesVersion==0 && !config.KitChosen,"edits must be explicit");
+        Tap(1110,477);
+        Check(BoundKit(1)==Catalog.DefaultId && BoundKit(9)==Catalog.DefaultId && GearRules.Count==1,"save group");
+        Tap(662,95);Tap(907,411);
+        foreach(var text in new[]{"0","101","1000","12x","3-1","1,3",""})
+        {
+            Entry(text);Tap(1110,477);
+            Check(RulesVersion==1 && page.Conflict==(text=="1,3"?1:-1),"invalid/conflict "+text);
+        }
+        Entry("100");Tap(1110,477);
+        Check(BoundKit(100)==Catalog.ZhuangId && GearRules.Count==2,"last number");
+        Tap(443,153);Tap(907,327);Tap(1110,477);
+        Check(BoundKit(8)==Catalog.GilbertaId && GearRules.Count==2,"reassign group");
+        Tap(907,478);Check(BoundKit(8)!=null && page.Confirm,"confirm delete");Tap(907,478);
+        Check(BoundKit(8)==null && GearRules.Count==1,"delete");
+        Tap(1130,167);Check(page.Entry=="8","append current");
+        for(int n=1;n<=6;n++)SaveRule(-1,n.ToString(),Catalog.DefaultId);
+        Frame();Check(page.Entry=="" && page.Editing<0,"stale draft");
+        Tap(700,533);Tap(454,154);Check(page.Editing==6,"last page");
+        Tap(375,531);Check(page.Start==0,"previous page");
+        HasGearsetOwner=false;CurrentGearset=0;GearRules.Clear();RulesVersion++;Frame();
+        Tap(907,255);Check(page.Editing<0 && page.Equipped==0 && !page.Can(GearsetPage.Save),"logged out");
+        HasGearsetOwner=true;RulesVersion++;
+        io.AddKeyEvent(ImGuiKey.Escape,true);Frame();io.AddKeyEvent(ImGuiKey.Escape,false);Frame();
+        Check(panel && !menu.Gearsets.Open && pi.Writes==0,"return to settings");
         Tap(218,562);Check(!config.Enabled && !config.KitChosen && pi.Writes==1,"master on library");
+        Click(Zone.Gearsets);Check(page.Entry=="","unknown gearset fallback");
+        Entry("1");Tap(900,404);Tap(1110,477);Tap(1148,94);
+        Check(BoundKit(1)==Catalog.ZhuangId && !config.Enabled && !menu.Gearsets.Open && !config.KitChosen && !loadingKit,"binding while paused");
+        CurrentGearset=8;
         Click(Zone.Pick);Check(!config.KitChosen && !config.Enabled && !menu.InKit && pi.Writes==1,"pick while paused");
         Tap(218,562);Check(config.Enabled && !menu.InKit && pi.Writes==2,"master before first pick");
         Click(Zone.Pick);Check(config.KitChosen && menu.Busy && pi.Writes==3,"first pick");
         Tap(218,562);Check(!config.Enabled && !menu.InKit && pi.Writes==4,"pause during wipe");
         Tap(218,562);Check(config.Enabled && menu.Busy && pi.Writes==5,"resume during wipe");
         WaitForTheme();
+        var still=Presentation();
+        // Move across the portrait, control pane, then off-window. No hover
+        // motion may drag the window, select an action or dirty preferences.
+        for(int i=0;i<90;i++)Point(312+i*10,326+193*MathF.Sin(i*.09f));
+        Check(menu.ParallaxX>.5f,"pointer was not mapped to the scaled panel");
+        Point(-8,-8);
+        for(int i=0;i<60;i++)Frame();
+        Check(Math.Abs(menu.ParallaxX)<.01f && Math.Abs(menu.ParallaxY)<.01f,"focus exit did not recenter");
+        Check(menuAt==origin && still==Presentation() && pi.Writes==5 && !menu.Busy,"pointer drift");
+        Click(Zone.Gearsets);
+        Check(!menu.Can(Zone.Idle,Presentation()) && !menu.Can(Zone.HeightTrack,Presentation()),"hidden buttons active");
+        Tap(1007,228);Check(config.HeightCm==0 && !loadingKit,"hidden height changed");
+        Click(Zone.Gearsets);Check(!menu.Gearsets.Open && menu.InKit,"return to active kit");
         Tap(1158,90);Check(config.Enabled && pi.Writes==5,"stale master in detail header");
         Click(Zone.HeightUp);Check(config.HeightCm==.1f,"height increment "+config.HeightCm);
         Click(Zone.HeightZero);Check(config.HeightCm==0,"height reset");
@@ -117,9 +194,25 @@ public sealed unsafe partial class Plugin
         config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
         Check(menu.InKit && menu.Reveal==1 && !menu.Busy && config.HeightCm==-.1f &&
               config.Volume==49 && config.IdleSeconds==2.1f && config.Kit=="kelubi" && config.Enabled,"reopen");
-        int beforeTeaser=pi.Writes;
-        Tap(175,402);Tap(36,475);Tap(271,388);Tap(139,260);Tap(143,380);
-        Check(!loadingKit && config.Kit=="kelubi" && config.Enabled && pi.Writes==beforeTeaser,"teaser and gutters are inert");
+        int beforeThird=pi.Writes;
+        Tap(139,260);Tap(143,380);Tap(271,497);Tap(1100,89);
+        Check(!loadingKit && config.Kit=="kelubi" && config.Enabled && pi.Writes==beforeThird,"library margins or inactive switch");
+        Tap(175,402);
+        Check(loadingKit && requested==Catalog.ZhuangId && config.Kit=="kelubi","deferred third kit");
+        FinishKit();WaitForTheme();
+        Check(config.ThunderEnabled && config.HeightCm==0 && Presentation().Zhuang && !menu.Can(Zone.PickZhuang,Presentation()),"third active kit");
+        Tap(1160,90);Check(!config.ThunderEnabled && config.Idle,"independent thunder toggle");
+        Click(Zone.HeightDown);Click(Zone.HeightDown);Click(Zone.HeightDown);
+        Click(Zone.Idle);Click(Zone.VolumeUp);Check(config.Volume==49,"muted audio unavailable");
+        Click(Zone.Thunder);Click(Zone.VolumeUp);Check(config.Volume==50 && !config.Idle,"dash-only audio");
+        Click(Zone.VolumeDown);Click(Zone.Idle);Click(Zone.Thunder);
+        Click(Zone.Close);
+        config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
+        Check(Presentation().Zhuang && !config.ThunderEnabled && config.HeightCm==-.3f && menu.Reveal==1,"remember selected third kit");
+        Click(Zone.Master);for(int i=0;i<39;i++)Frame();
+        Check(menu.Reveal==0 && !menu.Can(Zone.Thunder,Presentation()),"third kit did not pause");
+        Click(Zone.Master);WaitForTheme();Click(Zone.Pick);FinishKit();WaitForTheme();
+        Check(config.HeightCm==-.1f && !menu.Can(Zone.Thunder,Presentation()) && config.KitHeightsCm[Catalog.ZhuangId]==-.3f,"third kit persistence");
         Tap(175,321);Check(loadingKit && requested=="gilberta" && config.Kit=="kelubi","start deferred selection");
         Click(Zone.HeightUp);Check(config.HeightCm==-.1f,"changed controls before commit");
         Click(Zone.Master);Check(!config.Enabled && !loadingKit && config.Kit=="kelubi","cancel pending kit");
@@ -143,7 +236,8 @@ public sealed unsafe partial class Plugin
         io.AddKeyEvent(ImGuiKey.Escape,true);Frame();io.AddKeyEvent(ImGuiKey.Escape,false);Frame();
         Check(!panel,"escape");
         Check(loadingFor==0,"close pending");
-        Console.WriteLine($"OK ImGui {w}x{h}, font {fontScale:F2}, scale {scale:F3}, {frames} frames, {pi.Writes} saves.");
+        Check(peakVertices<=4096,"panel vertex budget exceeded: "+peakVertices);
+        Console.WriteLine($"OK ImGui {w}x{h}, font {fontScale:F2}, scale {scale:F3}, {frames} frames, {pi.Writes} saves, peak {peakVertices} vertices.");
     }
     public static void Main()
     {

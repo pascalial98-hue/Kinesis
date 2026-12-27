@@ -35,9 +35,10 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     private bool tried, disposed;
     private volatile bool faulted, active;
     private long ticket, applied;
+    private ThunderCarry coveredStage;
     private Request queued;
     private readonly record struct Request(nint Player, uint Entity, ushort Index, nint Draw, nint Skeleton, long Issued,
-        AnimationFrame Frame, Gains Gains, int Body, float HeightCm, PhotoOwner Photo,uint Zone);
+        AnimationFrame Frame, Gains Gains, int Body, float HeightCm, PhotoOwner Photo,uint Zone,PropSession.StaffTicket Staff);
 
     private long lastPose;
     internal bool RecentRig=>active && Available && Volatile.Read(ref lastPose)!=0 &&
@@ -108,15 +109,21 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     }
 
     internal void Submit(nint owner, uint entity, ushort index, CharacterBase* model,
-        AnimationFrame frame,Gains gains,int body,float heightCm,bool tracing=false,PhotoOwner photo=default,uint zone=0)
+        AnimationFrame frame,Gains gains,int body,float heightCm,bool tracing=false,PhotoOwner photo=default,uint zone=0,bool covered=false,
+        PropSession.StaffTicket staff=default)
     {
         lock (gate)
         {
             if (disposed || faulted || model==null || model->Skeleton==null || !frame.Active || !Midlander.Supports(body))
             { active=false; mixer.Reset(); return; }
             queued=new(owner,entity,index,(nint)model,(nint)model->Skeleton,
-                Stopwatch.GetTimestamp(),frame,gains,body,heightCm,photo,zone);
+                Stopwatch.GetTimestamp(),frame,gains,body,heightCm,photo,zone,staff);
             traceOn=tracing;ticket++; active=true;
+            if(covered && coveredStage.Continue(new(owner,(nint)model,entity,index),frame,queued.Issued,out var follow,recovery))
+            {
+                shot=follow;applied=ticket;
+                if(!photo.Valid)Photo.Remember(frame,new(entity,zone),Environment.TickCount64);
+            }
         }
     }
 
@@ -129,7 +136,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
     {
         lock(gate)
         {
-            active=false; mixer.Reset(); shot=default;face.Reset();queued=default;traceOn=false;Volatile.Write(ref lastPose,0);
+            active=false; mixer.Reset(); shot=default;coveredStage=default;recovery?.Reset();face.Reset();queued=default;traceOn=false;Volatile.Write(ref lastPose,0);
             if(modelChanged)
             {
                 mapped=bones=previousPose=0;ClearPortrait();
@@ -204,6 +211,13 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         mergedFace=ok;
         lookup.TryGetValue("j_te_l",out leftWrist);
         lookup.TryGetValue("j_te_r",out rightWrist);
+        if(bank.Kit.Thunder)
+        {
+            recovery=new ThunderReentry(bank.Joints);
+            var names=ThunderBody.Names;
+            for(int i=0;i<thunderSlots.Length;i++)
+                lookup.TryGetValue(names[i],out thunderSlots[i]);
+        }
         log.Information($"Kinesis body face={ok}, grips={leftWrist>0 && rightWrist>0}, face keys={all.Count(x=>x?.StartsWith("j_f_")==true)}, {face.Mismatch}.");
         mapValid=true;
         RigStatus=$"已核对 {MappedCount}/{indices.Length} 个关节";
@@ -284,7 +298,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         if(!(parent.LengthSquared() is >.91f and <1.09f))return false;
         var frame=r.Frame;
         var here=new Vector2(obj->Position.X,obj->Position.Z);
-        if(!mixer.Evaluate(input,frame,r.Gains,Quaternion.Normalize(parent),here,skeleton->Transform.Scale.Z,copy))return false;
+        if(!mixer.Evaluate(input,frame,r.Gains,Quaternion.Normalize(parent),here,skeleton->Transform.Scale.Z,copy,ratio))return false;
         if(traceOn)
         {
             tracePhase=frame.Tree.Basis.Phase;
@@ -292,7 +306,7 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
             traceTarget=mixer.Grip;
         }
         mixer.StageBody(stage,indices,ratio);
-        if(terrain && !frame.Staff.Active && !frame.State.InAir && !frame.Input.Jump.Known)
+        if(terrain && !frame.Aerial.Active && !frame.State.InAir && !frame.Input.Jump.Known)
         {
             try{Terrain.Merge(obj,pose,local->Data,n,stage,mixer.Support.Height,TerrainGait.From(frame,mixer.Support));}
             catch(Exception e){Terrain.Fault(e);}
@@ -307,6 +321,8 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
         if(!mergedFace)facial=ApplyPortrait(model,pose,timing);
         if(facial)NotePortrait(timing);
         shot=Capture(timing,model,pose,ratio,trim);
+        if(!copy && frame.Aerial.Active && !frame.Aerial.IsThunder)r.Staff.Commit(shot);
+        coveredStage.Bind(new(r.Player,r.Draw,r.Entity,r.Index),frame,shot);
         // Only bookmark a frame that reached the actual body. Dropped or
         // vetoed requests must not turn into poses when the scene changes.
         if(copy)photoTrim=trim;

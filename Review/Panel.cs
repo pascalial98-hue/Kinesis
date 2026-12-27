@@ -30,13 +30,15 @@ public sealed unsafe partial class Plugin
         float phase=story?current.Tree.Action.Seconds/bank.Theatre.Story.Duration:0;
         if(loadingKit || kitNotice!=null)return new(loadingKit?"正在加载套装":kitNotice!,0,0,false);
         return new(failed?"已退回游戏动作":state,cycle,phase,
-            config.Enabled && !failed && !other && visual.RecentRig,silent,graphicsFailure,story&&!visual.FaceReady);
+            config.Enabled && !failed && !other &&
+            (visual.RecentRig || current.Aerial.IsThunder && visual.PerformancePose().Time.Matches(current)),
+            silent,graphicsFailure,story&&!visual.FaceReady);
     }
 
     private void Draw()
     {
         if(disposed)return;
-        if(config.Enabled && !failed && !other && (config.Idle || current.Staff.Active || show.HasStaff && gpu==null))DrawStage();
+        if(config.Enabled && !failed && !other && (config.Idle || current.Aerial.Active || (show.HasStaff || show.HasThunder) && gpu==null))DrawStage();
         if(!panel)return;
         if(gui.GameUiHidden){FlushChoice();return;}
         if(panelUnavailable){StandardPanel();return;}
@@ -55,6 +57,7 @@ public sealed unsafe partial class Plugin
         catch(Exception e){BasicPanel(e);}
     }
 
+
     private void StandardPanel()
     {
         bool open=ImGui.Begin("Kinesis · 律动###KinesisBasic",ref panel,ImGuiWindowFlags.AlwaysAutoResize);
@@ -64,15 +67,51 @@ public sealed unsafe partial class Plugin
             {
                 var before=Presentation();
                 ImGui.TextUnformatted(before.Enabled?"主题资源暂不可用":"已暂停 · 主题资源暂不可用");
-                bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle;
+                bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle,thunder=before.ThunderEnabled;
                 ImGui.Checkbox("全局开关",ref enabled);
                 var next=before with {Enabled=enabled};
+                if(ImGui.CollapsingHeader("装备联动"))
+                {
+                    var page=menu.Gearsets;
+                    if(!page.Open)page.Toggle();
+                    ReadGearsets();
+                    void Action(int id,string label)
+                    {
+                        if(page.Can(id) && ImGui.Button(label+"##gear-"+id))GearsetAction(id);
+                    }
+                    Action(GearsetPage.Add,"添加规则");
+                    for(int row=0;row<GearsetPage.Rows && row+page.Start<page.Rules.Count;row++)
+                    {
+                        var rule=page.Rules[row+page.Start];
+                        var text=rule.Text;
+                        Action(GearsetPage.FirstRow+row,"编辑  "+Catalog.Resolve(rule.Kit).Title+"  "+(text.Length>24?text[..23]+"...":text));
+                    }
+                    Action(GearsetPage.Prev,"上一页");
+                    Action(GearsetPage.Next,"下一页");
+                    ImGui.TextUnformatted(page.Editing<0?"添加规则 · 装备编号":"编辑规则 · 装备编号");
+                    GearsetInput(page,ImGui.GetFontSize()*16,ImGui.GetFrameHeight());
+                    ReadGearsets();
+                    Action(GearsetPage.CurrentButton,"+ 当前装备 "+page.Equipped);
+                    ImGui.TextUnformatted(page.Feedback);
+                    for(int i=0;i<Catalog.Kits.Count;i++)
+                    {
+                        var item=Catalog.Kits[i];
+                        if(page.Target==item.Id)ImGui.TextUnformatted("已选中 "+item.Title);
+                        else Action(GearsetPage.FirstKit+i,item.Title);
+                    }
+                    Action(GearsetPage.Save,"保存规则");
+                    Action(GearsetPage.Clear,page.Confirm?"确认删除":"删除规则");
+                    ImGui.TextUnformatted("宏命令  /kinesis kit 1   ·   2   ·   3");
+                }
+                else if(menu.Gearsets.Open)menu.Gearsets.Toggle();
                 if(enabled && !before.Loading)
                 {
-                    if((!before.Chosen || before.Gilberta) && ImGui.Button("选择小刻"))
-                        next=next with {Chosen=true,Gilberta=false};
+                    if((!before.Chosen || before.Theme!=PanelTheme.Kelubi) && ImGui.Button("选择小刻"))
+                        next=next with {Chosen=true,Theme=PanelTheme.Kelubi};
                     if((!before.Chosen || !before.Gilberta) && ImGui.Button("选择洁尔佩塔"))
-                        next=next with {Chosen=true,Gilberta=true};
+                        next=next with {Chosen=true,Theme=PanelTheme.Gilberta};
+                    if((!before.Chosen || !before.Zhuang) && ImGui.Button("选择庄方宜"))
+                        next=next with {Chosen=true,Theme=PanelTheme.Zhuang};
                 }
                 if(!next.ShowTheme || before.Loading || next!=before)
                 {
@@ -89,6 +128,7 @@ public sealed unsafe partial class Plugin
                 ImGui.BeginDisabled(!enabled);
                 try
                 {
+                    if(before.Zhuang)ImGui.Checkbox("化雷疾行 · 连续疾跑 3 秒后触发",ref thunder);
                     ImGui.Checkbox("惯性移动",ref drive);
                     ImGui.SliderFloat("高度微调",ref height,-HeightTrim.LimitCm,HeightTrim.LimitCm,"%.1f cm");
                     if(ImGui.Button("高度归零"))height=0;
@@ -97,10 +137,10 @@ public sealed unsafe partial class Plugin
                     {
                         ImGui.SliderFloat("站立等待",ref delay,1,15,"%.1f 秒");
                     }
-                    if(idle || before.Gilberta)ImGui.SliderInt(before.Gilberta?"飞行音量":"演出音量",ref volume,0,100,"%d%%");
+                    if(idle || before.Gilberta || before.Zhuang && thunder)ImGui.SliderInt(before.Gilberta?"飞行音量":"演出音量",ref volume,0,100,"%d%%");
                 }
                 finally{ImGui.EndDisabled();}
-                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height),before.Gilberta),ImGui.IsAnyItemActive());
+                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height),before.Theme,false,thunder),ImGui.IsAnyItemActive());
                 ImGui.TextUnformatted(Activity().Status);
             }
         }

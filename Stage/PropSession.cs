@@ -11,7 +11,7 @@ internal readonly record struct PropMount(Vector3 Position,Quaternion Rotation,V
     {
         mount=default;
         return Scene.TryStaffTransform(pose,out var matrix) &&
-            FromMatrix(matrix,pose.Time.Staff.Opacity,.1f,out mount);
+            FromMatrix(matrix,pose.Time.Aerial.Opacity,.1f,out mount);
     }
     internal static bool FromMatrix(in Matrix4x4 m,float alpha,float minimum,out PropMount mount)
     {
@@ -42,6 +42,7 @@ internal interface IPropHost
     bool Remove(Guid id);
     bool Spawn(PropBatch batch);
     PropLoad Place(PropBatch batch);
+    bool FollowStaff(PropBatch batch,in PropMount mount)=>false;
     void Destroy();
     void Note(string message);
 }
@@ -59,6 +60,10 @@ internal sealed class PropSession
     private int serial,cycle;
     private Dictionary<string,string>? files,mapped;
     private string? notice;
+    private long staffPass,placedStamp;
+    private bool followFailed;
+    private int attempts,followed;
+    private float peakShift;
 
     internal PropSession(IPropHost host,Performance? show=null)
     {
@@ -78,13 +83,50 @@ internal sealed class PropSession
     private PropBatch? Select(in PerformanceTime t)
     {
         if(!t.Valid)return null;
-        if(scene==null)return t.Staff.Active?windows[0]:null;
+        if(scene==null)return t.Aerial.Active?windows[0]:null;
         foreach(var batch in windows)if(batch.Contains(t))return batch;
         return null;
     }
     private bool Same(in StagePose pose,PropBatch? batch)=>batch!=null && active==batch && pose.Photo==photo &&
-        (scene==null?pose.Time.Staff.Serial==serial:pose.Time.Serial==serial && pose.Time.Cycle==cycle);
+        (scene==null?pose.Time.Aerial.Serial==serial:pose.Time.Serial==serial && pose.Time.Cycle==cycle);
     internal bool Owns(in StagePose pose)=>visible && Same(pose,Select(pose.Time));
+    // Update owns registration, loading, visibility and release. Hand out a
+    // single-use ticket only for an already visible, local riding staff.
+    // Do not even consult the session from a foreign animation thread.
+    internal readonly record struct StaffTicket(PropSession? Session,int Thread,long Pass)
+    {
+        internal bool Commit(in StagePose pose)=>Session!=null && Thread==Environment.CurrentManagedThreadId &&
+            Session.Follow(Pass,pose);
+    }
+    internal StaffTicket ArmStaff()
+    {
+        if(scene!=null || photo || !visible || !spawned || active==null || followFailed)return default;
+        if(attempts<60)attempts++;
+        return new(this,Environment.CurrentManagedThreadId,++staffPass);
+    }
+    private bool Follow(long pass,in StagePose pose)
+    {
+        if(pass!=staffPass || pose.Stamp<=placedStamp || pose.Photo || pose.Time.Aerial.IsThunder ||
+            active==null || !Owns(pose) || !PropMount.Take(pose,out var mount))return false;
+        staffPass++;
+        // A failed refresh must never interrupt the pose mixer. Defer any
+        // teardown and fallback to the next normal framework update.
+        try
+        {
+            if(host.FollowStaff(active,mount))
+            {
+                if(attempts<=60)
+                {
+                    followed++;
+                    peakShift=Math.Max(peakShift,Vector3.Distance(active.Poses[0].Position,mount.Position));
+                }
+                return true;
+            }
+        }
+        catch(Exception){ }
+        followFailed=true;
+        return false;
+    }
     private void Report(string text)
     {
         if(text==notice)return;
@@ -101,6 +143,8 @@ internal sealed class PropSession
     }
     private void Release()
     {
+        staffPass++;followFailed=false;
+        attempts=followed=0;peakShift=0;
         visible=false;mapped=null;
         if(spawned)
         {
@@ -136,6 +180,14 @@ internal sealed class PropSession
     }
     internal void Tick(in StagePose measured,long now,PerformanceTime presenting=default)
     {
+        staffPass++;
+        if(followFailed){Fallback("staff refresh unavailable");return;}
+        if(attempts==60)
+        {
+            attempts++;
+            host.Note($"post-pose staff refresh {followed}/60, peak placement delta={peakShift*100:F1} cm");
+        }
+        placedStamp=measured.Stamp;
         var pose=measured;
         float wristFrame=-1;
         if(presenting.Valid)
@@ -155,7 +207,7 @@ internal sealed class PropSession
         if(active==null)
         {
             active=batch;photo=pose.Photo;
-            serial=scene==null?t.Staff.Serial:t.Serial;cycle=t.Cycle;
+            serial=scene==null?t.Aerial.Serial:t.Serial;cycle=t.Cycle;
         }
         if(asleep)return;
         try

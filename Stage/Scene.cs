@@ -5,6 +5,9 @@ namespace Kinesis;
 internal readonly record struct StagePose(PerformanceTime Time, Matrix4x4 Root,Vector3 Left,Vector3 Right,long Stamp,
     Vector3 Seat=default,Quaternion Pelvis=default,bool Photo=false)
 {
+    internal ThunderBody Body {get;init;}
+    internal Quaternion RightRotation {get;init;}
+    internal float HandSize {get;init;}
     // Apply the common height correction to the entire performance, including
     // free props and overhead marks. Wrist transforms already contain it.
     internal static StagePose ForBody(PerformanceTime t,Matrix4x4 root,Vector3 left,Vector3 right,long stamp,
@@ -15,7 +18,9 @@ internal readonly record struct StagePose(PerformanceTime Time, Matrix4x4 Root,V
         return new(t,placement,(left-trim)/ratio,(right-trim)/ratio,stamp);
     }
 }
-internal enum LightKind { None, Icon, Halo, Sparks, Wisp, Flare, Mist }
+internal enum LightKind { None, Icon, Halo, Sparks, Wisp, Flare, Mist,
+    Arc, Bolt, Glyph, Projector, Scatter, Silk, Jade, Familiar, Seal, Corona, Stream, Facade, Lantern, Radiance, Electric, Veil,
+    Filament, Fracture, SparkDust }
 internal readonly record struct DrawPart(int Mesh,int Texture,Matrix4x4 Transform,Vector4 Tint,
     LightKind Light=LightKind.None,float Phase=0);
 
@@ -26,8 +31,10 @@ internal sealed class Scene(Performance data)
 {
     internal readonly DrawPart[] Items=new DrawPart[data.MaximumDraws];
     internal int Count {get;private set;}
+    private readonly StormLight? lightning=data.Thunder is {} storm?new(storm):null;
     private readonly StaffLight? wind=data.HasStaff?new():null;
     private readonly int cup=Array.FindIndex(data.Models,m=>m.Name=="cup");
+    private readonly int knifeMesh=Array.FindIndex(data.Models,m=>m.Name=="s62");
     private readonly int[] lids=Enumerable.Range(0,6).Select(i=>Array.FindIndex(data.Models,m=>m.Name=="cap"+i)).ToArray();
     internal static Vector3 Grip(Vector3 p,Vector3 l,Vector3 r,Vector3 left,Vector3 right)
     {
@@ -45,7 +52,7 @@ internal sealed class Scene(Performance data)
     internal static bool TryStaffTransform(in StagePose pose,out Matrix4x4 mount)
     {
         mount=default;
-        var flight=pose.Time.Staff;
+        var flight=pose.Time.Aerial;
         if(!pose.Time.Valid || !(flight.Opacity is >.002f and <=1.001f) ||
            !flight.Active || !(pose.Pelvis.LengthSquared() is >.98f and <1.02f))return false;
         var k=flight.Prop;
@@ -62,7 +69,7 @@ internal sealed class Scene(Performance data)
     private int DrawStaff(in StagePose pose,Quaternion camera)
     {
         if(!TryStaffTransform(pose,out var mount))return 0;
-        Solid(0,mount,pose.Time.Staff.Opacity);
+        Solid(0,mount,pose.Time.Aerial.Opacity);
 
         Count=wind!.Emit(Items,Count,mount,camera,pose);
         return Count;
@@ -105,9 +112,35 @@ internal sealed class Scene(Performance data)
             if(alpha<.008f)continue;
             var p=Vector3.Lerp(a.P,b.P,x);
             var l=Vector3.Lerp(a.Left,b.Left,x);var r=Vector3.Lerp(a.Right,b.Right,x);
-            p+=Grip(p,l,r,resample?l+dl:pose.Left,resample?r+dr:pose.Right);
+            var q=Quaternion.Slerp(a.Q,b.Q,x);
+            if(prop.Mesh==knifeMesh && data.Knife is {} knife)
+            {
+                // Only the right hand drives the knife. At release the
+                // authored flight takes over both position and orientation.
+                if(f<KelubiGrip.Free)
+                {
+                    var palm=knife.Wrist(f);
+                    var measured=pose.RightRotation;
+                    if(measured.LengthSquared() is >.9f and <1.1f)
+                        palm=resample?Quaternion.Normalize(measured*Quaternion.Conjugate(knife.Wrist(wristFrame))*palm):measured;
+                    float size=pose.HandSize is >=.83f and <=1.23f?pose.HandSize:1;
+                    var delta=resample?dr:pose.Right-r;
+                    var wrist=delta.LengthSquared()<.36f?r+delta:r;
+                    float h=KelubiGrip.Held(f);
+                    p=Vector3.Lerp(p,wrist+Vector3.Transform(KelubiGrip.Offset*size,palm),h);
+                    q=Quaternion.Slerp(q,Quaternion.Normalize(palm*KelubiGrip.Grip),h);
+                }
+            }
+            else
+            {
+                var shift=Grip(p,l,r,resample?l+dl:pose.Left,resample?r+dr:pose.Right);
+                // When the hands cross, let the left hand alone hold the can.
+                if(prop.Mesh==cup && data.Knife!=null)
+                    shift=Vector3.Lerp(shift,MotionMath.Limit(resample?dl:pose.Left-l,.10f),KelubiGrip.Contact(f));
+                p+=shift;
+            }
             var matrix=Matrix4x4.CreateScale(Vector3.Lerp(a.Scale,b.Scale,x))*
-                Matrix4x4.CreateFromQuaternion(Quaternion.Slerp(a.Q,b.Q,x))*Matrix4x4.CreateTranslation(p)*pose.Root;
+                Matrix4x4.CreateFromQuaternion(q)*Matrix4x4.CreateTranslation(p)*pose.Root;
             Solid(prop.Mesh,matrix,alpha);
             if(prop.Mesh==cup)
             {
@@ -121,6 +154,7 @@ internal sealed class Scene(Performance data)
     {
         Count=0;
         if(!pose.Time.Valid)return 0;
+        if(lightning!=null)return Count=lightning.Draw(Items,pose,camera);
         if(data.HasStaff)return DrawStaff(pose,camera);
         if(!pose.Time.Loop)return 0;
         if(!nativeProps)EvaluateProps(pose);

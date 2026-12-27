@@ -8,7 +8,7 @@ namespace Kinesis;
 internal sealed class PosePipeline(MotionBank bank)
 {
     private readonly PoseTransition transition=new(bank);
-    private readonly StaffLayer? ride=bank.Staff==null?null:new(bank);
+    private readonly AerialLayer? ride=bank.Kit.HasAerial?new(bank):null;
     private Quaternion lastParent;
     private readonly ContactFit contact=new(bank);
     private readonly SpineLead spine=new(bank);
@@ -24,7 +24,7 @@ internal sealed class PosePipeline(MotionBank bank)
     internal float Grip=>contact.Grip;
     internal void Reset(){ride?.Reset();lastParent=default;Support=PlantHint.Air;transition.Clear();contact.Clear();secondary.Clear();Weight.Clear();}
 
-    private void SampleTree(in PoseTree tree,ReadOnlySpan<BonePose> live,float advance,BonePose[] into)
+    private void SampleTree(in PoseTree tree,ReadOnlySpan<BonePose> live,float advance,BonePose[] into,float ratio)
     {
         var baseLayer=tree.Basis;var dir=baseLayer.Direction;
         var lower=baseLayer.Low.SampleAt(advance);
@@ -96,6 +96,8 @@ internal sealed class PosePipeline(MotionBank bank)
             p.Rotation=Quaternion.Normalize(p.Rotation);
             into[j]=p;
         }
+        if(bank.Knife is {} knife && action.Clip==bank.Theatre.Story)
+            knife.Fit(into,action.A+action.Weight,ratio,tree.Mask.Core);
     }
 
     // Stage only graph-owned channels. A skipped write preserves the game's own
@@ -113,7 +115,7 @@ internal sealed class PosePipeline(MotionBank bank)
     }
 
     internal bool Evaluate(ReadOnlySpan<BonePose> live,in AnimationFrame frame,in Gains gains,
-        Quaternion parent,Vector2 measuredXZ,float scale,bool inPlace=false)
+        Quaternion parent,Vector2 measuredXZ,float scale,bool inPlace=false,float ratio=1)
     {
         if(!frame.Active || !frame.Input.Valid || live.Length!=Output.Length ||
            !(parent.LengthSquared() is >.92f and <1.08f) || !(scale is >.4f and <2.5f) ||
@@ -140,11 +142,11 @@ internal sealed class PosePipeline(MotionBank bank)
             transition.CarryBody(Weight.ContactSource(Output),change,fromStaff);
         }
         lastParent=parent;
-        SampleTree(frame.Tree,live,0,Output);
+        SampleTree(frame.Tree,live,0,Output,ratio);
         bool splice=frame.Tree.Sources.Entry.Splice && (!cut || frame.Cause==Change.Resume);
         if(cut || splice)
         {
-            SampleTree(frame.Tree,live,PoseTransition.Ahead,ahead);
+            SampleTree(frame.Tree,live,PoseTransition.Ahead,ahead,ratio);
             if(cut)contact.Handoff(frame,Support,Output);
             transition.Begin(frame,live,Output,ahead,Support.Pose,splice,fromStaff);
         }
@@ -200,14 +202,14 @@ internal sealed class PosePipeline(MotionBank bank)
         }
         secondary.Apply(live,Output,Dirty,gains,frame);
         Weight.Apply(Output,Dirty,contact,features,frame,gains,basis,visual);
-        if(inPlace && frame.Staff.Active)
+        if(inPlace && frame.Aerial.Active)
         {
             // Preserve free GPose root rotation, including pitch and roll.
-            var localRide=frame.Staff with {Heading=Wrap(frame.Staff.Heading-frame.Input.RigYaw)};
+            var localRide=frame.Aerial with {Heading=Wrap(frame.Aerial.Heading-frame.Input.RigYaw)};
             var localBody=Quaternion.Normalize(Quaternion.Conjugate(basis)*visual);
             ride?.Apply(localRide,Output,Dirty,Quaternion.Identity,localBody,contact);
         }
-        else ride?.Apply(frame.Staff,Output,Dirty,basis,visual,contact);
+        else ride?.Apply(frame.Aerial,Output,Dirty,basis,visual,contact);
         for(int j=0;j<Output.Length;j++)
         {
             if(!Dirty[j])continue;

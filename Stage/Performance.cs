@@ -7,23 +7,30 @@ namespace Kinesis;
 
 // All times here are offsets into one 60 Hz timeline. Audio uses source
 // PCM samples, never a looping game sound event or a handle to another mod.
-internal readonly record struct PerformanceTime(Node Node,int Serial,int Cycle,float Frame,StaffFrame Staff=default)
+internal readonly record struct PerformanceTime(Node Node,int Serial,int Cycle,float Frame,AerialFrame Aerial=default)
 {
-    internal bool Valid=>(Staff.Active || Node is Node.PawIntro or Node.Story) && Frame>=0 && float.IsFinite(Frame);
-    internal bool Loop=>!Staff.Active && Node==Node.Story;
-    internal bool VisibleScene=>Valid && (Loop || Staff.Active && Staff.Opacity>.002f);
-    internal bool Matches(in AnimationFrame a)=>Valid && (Staff.Active?
-        a.Staff.Active && Staff.Serial==a.Staff.Serial:
-        !a.Staff.Active && Serial==a.State.Serial && Node==a.State.Node);
+    internal bool Valid=>(Aerial.Active || Node is Node.PawIntro or Node.Story) && Frame>=0 && float.IsFinite(Frame);
+    internal bool Loop=>!Aerial.Active && Node==Node.Story;
+    internal bool VisibleScene=>Valid && (Loop || Aerial.Active && Aerial.Opacity>.002f);
+    internal bool Matches(in AnimationFrame a)=>Valid && (Aerial.Active?
+        a.Aerial.Active && Aerial.IsThunder==a.Aerial.IsThunder && Aerial.Serial==a.Aerial.Serial:
+        !a.Aerial.Active && Serial==a.State.Serial && Node==a.State.Node);
     internal static PerformanceTime At(in AnimationFrame a)
     {
-        if(a.Staff.Active)
+        if(a.Aerial.Active)
         {
+            if(a.Aerial.IsThunder)
+            {
+                var v=a.Aerial;
+                int wrap=(int)Math.Floor(v.Age*60d/ThunderClock.LoopFrames);
+                return new(Node.Stride,v.Serial,v.Exiting?int.MaxValue:wrap+1,
+                    v.Exiting?v.Release*60:(float)(v.Age*60d-wrap*ThunderClock.LoopFrames),v);
+            }
             // The flying sound bed has a separate, longer period than the
             // gliding pose. An underlying stride change never restarts it.
-            float frames=a.Staff.Age*60;
+            float frames=a.Aerial.Age*60;
             int pass=(int)Math.Max(0,(frames-8)/416);
-            return new(Node.Stride,a.Staff.Serial,pass+1,frames-pass*416,a.Staff);
+            return new(Node.Stride,a.Aerial.Serial,pass+1,frames-pass*416,a.Aerial);
         }
         return a.State.Node is Node.PawIntro or Node.Story
             ?new(a.State.Node,a.State.Serial,a.Cycle,a.Tree.Action.Seconds*60):default;
@@ -35,12 +42,13 @@ internal readonly record struct PortraitSection(bool Story,int Start,int Count,P
 internal sealed record AudioCue(int Start,byte[] Pcm);
 // KM albedo and billboards use one raw level. The staff carries its full
 // original 2K BC chains (including the single-block levels below 4x4).
-internal enum Blocks : byte { Raw, Normal=5, Linear=7, Srgb=8 }
+internal enum Blocks : byte { Raw, Normal=5, Linear=7, Srgb=8, Discharge=9 }
 internal sealed record Skin(string Name,int Width,int Height,int Channels,byte[] Pixels,Blocks Format=Blocks.Raw)
 {
-    internal int Levels=>Format==Blocks.Raw?1:12;
-    internal int Pitch(int level)=>Format==Blocks.Raw?Width*Channels:16*Math.Max(1,(Width>>level)/4);
-    internal int Bytes(int level)=>Pitch(level)*(Format==Blocks.Raw?Height:Math.Max(1,(Height>>level)/4));
+    internal int Levels=>Format switch {Blocks.Raw=>1,Blocks.Discharge=>6,_=>12};
+    private bool Packed=>Format is Blocks.Srgb or Blocks.Normal or Blocks.Linear;
+    internal int Pitch(int level)=>!Packed?(Width>>level)*Channels:16*Math.Max(1,(Width>>level)/4);
+    internal int Bytes(int level)=>Pitch(level)*(!Packed?Height>>level:Math.Max(1,(Height>>level)/4));
 }
 internal readonly record struct MeshVertex(Vector3 Position,Vector3 Normal,Vector2 Uv);
 internal sealed record Geometry(string Name,int Texture,MeshVertex[] Vertices,ushort[] Indices,Vector4[]? Tangents=null);
@@ -57,12 +65,16 @@ internal sealed class Performance
     internal readonly Skin[] Textures;
     internal readonly Geometry[] Models;
     internal readonly Prop[] Actors;
+    internal readonly KelubiGrip? Knife;
     internal readonly Mark[] Marks;
     internal readonly int MaximumDraws;
     internal readonly int End;
-    internal readonly bool HasStaff;
+    internal readonly bool HasStaff,HasThunder;
+    internal bool Layered=>HasStaff || HasThunder;
+    internal readonly ZhuangArchive? Thunder;
     internal Performance(MotionBank bank)
     {
+        Knife=bank.Knife;
         End=bank.Theatre.Story.Frames-1;
         using var raw=bank.Kit.Open("Performance.gz");
         using var stream=new GZipStream(raw,CompressionMode.Decompress);
@@ -94,8 +106,8 @@ internal sealed class Performance
             for(int i=0;i<all.Length;i++)all[i]=read();
             return all;
         }
-        HasStaff=bank.Staff!=null;
-        Check(r.ReadUInt32()==(HasStaff?0x3330534bu:0x3130534bu));
+        HasStaff=bank.Staff!=null;HasThunder=bank.Thunder!=null;
+        Check(r.ReadUInt32()==(HasStaff?0x3330534bu:HasThunder?0x3530534bu:0x3130534bu));
         Face=ArrayOf(128,()=>(Token(),Token()));
         Check(Face.All(b=>b.Name.StartsWith("j_f_",StringComparison.Ordinal)) &&
               Face.Select(b=>b.Name).Distinct().Count()==Face.Length);
@@ -153,11 +165,32 @@ internal sealed class Performance
             Actors=[];Marks=[];MaximumDraws=StaffLight.Capacity;
             return;
         }
+        if(HasThunder)
+        {
+            Thunder=new(this,r);
+            // Only this kit needs the launch, wake and landing masks.
+            // Keep the original show archive (including all cues) intact.
+            Check(Textures.Length==StormLight.Sheet);
+            using var source=bank.Kit.Open("Discharge.gz");
+            using var mask=new GZipStream(source,CompressionMode.Decompress);
+            var sheet=new Skin("discharge",2048,2560,1,[],Blocks.Discharge);
+            int total=0;
+            for(int level=0;level<sheet.Levels;level++)total+=sheet.Bytes(level);
+            var alpha=new byte[total];
+            mask.ReadExactly(alpha);
+            Check(mask.ReadByte()==-1);
+            Textures=[..Textures,sheet with {Pixels=alpha}];
+            Actors=[];Marks=[];MaximumDraws=StormLight.Capacity;return;
+        }
         Actors=ArrayOf(64,()=>{
             int mesh=Number(0,Models.Length-1),start=Number(0,End);
             var keys=Block<PropKey>(Number(2,End+1-start));
             Check(keys.All(p=>p.P.LengthSquared()<400 && p.Left.LengthSquared()<64 && p.Right.LengthSquared()<64 &&
                 p.Scale.LengthSquared()<80 && p.Alpha is >=0 and <=1.001f && p.Q.LengthSquared() is >.999f and <1.001f));
+            // All tracks use the same reference wrists for frame prediction.
+            if(Knife is {} knife)
+                for(int i=Math.Max(0,KelubiGrip.First-start);i<keys.Length && i+start<KelubiGrip.Free;i++)
+                    keys[i]=keys[i] with {Right=keys[i].Right+knife.Shift(start+i)};
             return new Prop(mesh,start,keys);
         });
         Marks=ArrayOf(512,()=>{
@@ -174,12 +207,12 @@ internal sealed class Performance
 
     internal bool SampleFace(PerformanceTime t,Span<PortraitKey> output)
     {
-        if(!t.Valid || t.Staff.Active || output.Length<Face.Length)return false;
+        if(!t.Valid || t.Aerial.Active || output.Length<Face.Length)return false;
         foreach(var s in Curves)
         {
             float f=t.Frame-s.Start;
             // The relaxed expression includes the endpoints of both clips.
-            if(s.Story!=t.Loop || (HasStaff?f<0 || f>s.Count-1:f<=0 || f>=s.Count-1))continue;
+            if(s.Story!=t.Loop || (HasStaff||HasThunder?f<0 || f>s.Count-1:f<=0 || f>=s.Count-1))continue;
             int a=Math.Min((int)f,s.Count-2),b=a*Face.Length;
             float w=f-a;
             for(int j=0;j<Face.Length;j++)
@@ -206,15 +239,31 @@ internal sealed class CuePlayer(Performance show)
     internal readonly record struct Pulse(int Sound,int SkipBytes,bool Stop,bool Resumed=false,int Muted=-1);
     internal Pulse Read(PerformanceTime t,bool ready=true)
     {
-        bool changed=prior.Valid && (!t.Valid || prior.Serial!=t.Serial || prior.Cycle!=t.Cycle || prior.Node!=t.Node || prior.Staff.Active!=t.Staff.Active);
+        bool changed=prior.Valid && (!t.Valid || prior.Serial!=t.Serial || prior.Cycle!=t.Cycle || prior.Node!=t.Node || prior.Aerial.Active!=t.Aerial.Active);
         if(!t.Valid){Reset();return new(-1,0,changed);}
+        // The source voice already owns both the first pass and an
+        // immediately queued looping bed. A foreground return deliberately
+        // re-seeks, while a cycle boundary alone must not recreate the voice.
+        if(show.HasThunder && ready && playing is 2 or 3 && t.Aerial.IsThunder && !t.Aerial.Exiting &&
+           prior.Aerial.IsThunder && !prior.Aerial.Exiting && t.Serial==prior.Serial && t.Cycle>=prior.Cycle)
+        {
+            prior=t;
+            return new(-1,0,false);
+        }
         float last=prior.Valid && !changed?prior.Frame:-1;
         if(t.Frame<last)t=prior;
         prior=t;
         if(changed)Suspend();
         // A gate can open in the middle of a cue, after a start that was
         // silent, or on the very same pose. Seek to that sample, once.
-        if(show.HasStaff?t.Staff.Active && t.Staff.Volume>0:t.Loop)for(int j=show.Sounds.Length-1;j>=0;j--)
+        int first=0,lastCue=show.Sounds.Length-1;
+        if(show.HasThunder)
+        {
+            if(t.Aerial.IsThunder)first=lastCue=t.Aerial.Exiting?4:t.Cycle==1?2:3;
+            else lastCue=1;
+        }
+        if(show.HasStaff?t.Aerial.Active && t.Aerial.Volume>0:t.Loop || t.Aerial.IsThunder)
+        for(int j=lastCue;j>=first;j--)
         {
             var cue=show.Sounds[j];
             if(t.Frame<cue.Start)continue;

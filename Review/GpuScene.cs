@@ -56,7 +56,7 @@ internal sealed unsafe class GpuScene:IDisposable
     private ID3D11RasterizerState* raster;
     private ID3D11DepthStencilState* solid;
     private ID3D11DepthStencilState* mask;
-    private ID3D11BlendState* blend;
+    private ID3D11BlendState* blend,emission;
     private ID3D11Buffer* parameters,wind;
     private ID3D11Texture2D* target;
     private ID3D11RenderTargetView* layered;
@@ -117,7 +117,7 @@ internal sealed unsafe class GpuScene:IDisposable
         {
             ID3D11DeviceContext* context=null;
             Check(dev->CreateDeferredContext(0,&context));Keep(context);ctx=context;
-            if(show.HasStaff && antialias)
+            if(show.Layered && antialias)
             {
                 // Geometry AA is optional. Never require multisampling from
                 // a device without a matching private color and depth format.
@@ -151,7 +151,7 @@ internal sealed unsafe class GpuScene:IDisposable
             elements[3]=new(){SemanticName=(sbyte*)tangent,Format=DXGI_FORMAT_R32G32B32A32_FLOAT,AlignedByteOffset=32};
             Check(dev->CreateInputLayout(elements,4,v,(nuint)vx.Length,&c));Keep(c);layout=c;
         }
-        if(data.HasStaff)
+        if(data.Layered)
         {
             var unpremultiply=Shader(coverage==4?"Resolve":"Single");
             fixed(byte* code=unpremultiply)
@@ -163,7 +163,7 @@ internal sealed unsafe class GpuScene:IDisposable
         D3D11_BUFFER_DESC frame=new(){ByteWidth=(uint)sizeof(Constants),Usage=D3D11_USAGE_DYNAMIC,
             BindFlags=(uint)D3D11_BIND_CONSTANT_BUFFER,CPUAccessFlags=(uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE};
         ID3D11Buffer* buffer=null;Check(dev->CreateBuffer(&frame,null,&buffer));Keep(buffer);parameters=buffer;
-        if(data.HasStaff)
+        if(data.Layered)
         {
             frame.ByteWidth=(uint)(64*sizeof(Parcel));
             buffer=null;Check(dev->CreateBuffer(&frame,null,&buffer));Keep(buffer);wind=buffer;
@@ -187,6 +187,14 @@ internal sealed unsafe class GpuScene:IDisposable
            BlendOp=D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,SrcBlendAlpha=D3D11_BLEND_ONE,DestBlendAlpha=D3D11_BLEND_INV_SRC_ALPHA,
            BlendOpAlpha=D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,RenderTargetWriteMask=15};
         ID3D11BlendState* bs=null;Check(dev->CreateBlendState(&bd,&bs));Keep(bs);blend=bs;
+        if(data.HasThunder)
+        {
+            // Screen the local light contributions before unpremultiplying.
+            // A green afterglow cannot darken a white core. Keep coverage
+            // in the normal alpha channel and leave the game target alone.
+            bd.RenderTarget[0].DestBlend=D3D11_BLEND_INV_SRC_COLOR;
+            bs=null;Check(dev->CreateBlendState(&bd,&bs));Keep(bs);emission=bs;
+        }
     }
     private nint Image(Skin texture)
     {
@@ -247,7 +255,7 @@ internal sealed unsafe class GpuScene:IDisposable
         Check(dev->CreateTexture2D(&spec,null,&t));Keep(t,true);target=t;
         ID3D11RenderTargetView* rt=null;ID3D11ShaderResourceView* rv=null;
         Check(dev->CreateRenderTargetView((ID3D11Resource*)t,null,&rt));Keep(rt,true);rtv=rt;
-        if(data.HasStaff)
+        if(data.Layered)
         {
             spec.SampleDesc.Count=coverage;
             ID3D11Texture2D* ms=null;
@@ -263,6 +271,20 @@ internal sealed unsafe class GpuScene:IDisposable
         ID3D11DepthStencilView* zv=null;
         Check(dev->CreateDepthStencilView((ID3D11Resource*)depth,null,&zv));Keep(zv,true);dsv=zv;
         width=w;height=h;
+    }
+    // Run the first shader dispatch in the private target, before the
+    // real transition. Never enqueue this image in ImGui, request Alpha,
+    // tick a performance or advance sound. The reserved serial isolates
+    // the wake history from the first live/GPose pose.
+    internal void PrimeThunder(ID3D11DeviceContext* immediate,ThunderLibrary library,uint w,uint h)
+    {
+        if(!data.HasThunder || Rendered!=0 || immediate==null || w<16 || h<16 || w>8192 || h>8192)return;
+        const int warmSerial=-1;
+        var a=ThunderClock.Sample(library,warmSerial,Side.Left,.055,-1,0,ThunderMode.Surge);
+        var pose=new StagePose(new(Node.Stride,warmSerial,1,0,a),Matrix4x4.Identity,default,default,0);
+        var view=Matrix4x4.CreateLookAt(new Vector3(0,1.2f,8),new Vector3(0,.8f,0),Vector3.UnitY);
+        var projection=Matrix4x4.CreatePerspectiveFieldOfView(.80f,(float)w/h,.1f,90);
+        Draw(immediate,null,pose,view,projection,w,h);
     }
     internal nint Draw(ID3D11DeviceContext* immediate,ID3D11ShaderResourceView* depth,
         in StagePose pose,Matrix4x4 cameraView,Matrix4x4 projection,uint w,uint h,Matrix4x4? gameVP=null,DepthWindow depthWindow=default,bool nativeProps=false)
@@ -294,10 +316,10 @@ internal sealed unsafe class GpuScene:IDisposable
         Vector4 clear=Vector4.Zero;
         ctx->ClearRenderTargetView(rtv,(float*)&clear);
         ctx->ClearDepthStencilView(dsv,1,1,0);
-        var rt=data.HasStaff?layered:rtv;
-        if(data.HasStaff)ctx->ClearRenderTargetView(rt,(float*)&clear);
+        var rt=data.Layered?layered:rtv;
+        if(data.Layered)ctx->ClearRenderTargetView(rt,(float*)&clear);
         ctx->OMSetRenderTargets(1,&rt,dsv);
-        ctx->OMSetBlendState(blend,null,uint.MaxValue);
+        ctx->OMSetBlendState(pose.Time.Aerial.IsThunder && emission!=null?emission:blend,null,uint.MaxValue);
         ctx->RSSetState(raster);
         D3D11_VIEWPORT viewport=new(){Width=w,Height=h,MaxDepth=1};
         ctx->RSSetViewports(1,&viewport);
@@ -325,28 +347,32 @@ internal sealed unsafe class GpuScene:IDisposable
             uint stride=(uint)sizeof(Vertex),offset=0;
             ctx->IASetVertexBuffers(0,1,&vb,&stride,&offset);
             ctx->IASetIndexBuffer((ID3D11Buffer*)geo.Index,DXGI_FORMAT_R16_UINT,0);
-            ctx->OMSetDepthStencilState(sprite?mask:solid,0);
+            ctx->OMSetDepthStencilState(sprite || data.HasThunder && draw.Mesh>=2?mask:solid,0);
             ctx->PSSetShaderResources(0,1,&image);
             cf.Model=draw.Transform;cf.Tint=draw.Tint;cf.Eye=new(inv.Translation,sprite?1:data.HasStaff?-1:0);
-            bool parcels=data.HasStaff && sprite;
-            cf.Flow=new((int)draw.Light,draw.Phase,pose.Time.Staff.Age,parcels?1:0);
+            bool parcels=data.Layered && sprite;
+            bool rigged=data.HasThunder && draw.Mesh is >=0 and <3;
+            if(rigged)UploadSkin(data.Thunder!.Widgets[draw.Mesh],draw.Phase);
+            cf.Flow=new((int)draw.Light,draw.Phase,pose.Time.Aerial.Age,parcels?1:rigged?-1:0);
             D3D11_MAPPED_SUBRESOURCE map;
             Check(ctx->Map((ID3D11Resource*)parameters,0,D3D11_MAP.D3D11_MAP_WRITE_DISCARD,0,&map));
             *(Constants*)map.pData=cf;
             ctx->Unmap((ID3D11Resource*)parameters,0);
             if(parcels)
             {
-                // All wind layers share one quad, one texture and one draw.
-                // Keep the mesh pass and the non-staff performer unchanged.
-                WindInstances=count-i;
-                UploadWind(i,WindInstances);
-                ctx->DrawIndexedInstanced(geo.Count,(uint)WindInstances,0,0,0);
-                WindBatches++;
-                break;
+                // Keep translucent ordering. Batch only consecutive sprites
+                // that share one texture. Pose matrices reuse b1 between batches.
+                int batch=1;
+                while(batch<64 && i+batch<count && scene.Items[i+batch].Mesh<0 &&
+                      scene.Items[i+batch].Texture==draw.Texture)batch++;
+                UploadWind(i,batch);
+                ctx->DrawIndexedInstanced(geo.Count,(uint)batch,0,0,0);
+                WindInstances+=batch;WindBatches++;i+=batch-1;
+                continue;
             }
             ctx->DrawIndexed(geo.Count,0,0);
         }
-        if(data.HasStaff)Composite(cf.ViewProjection,pose,windOnly);
+        if(data.Layered)Composite(cf.ViewProjection,pose,windOnly);
         ID3D11CommandList* commands=null;
         Check(ctx->FinishCommandList(false,&commands));
         try{immediate->ExecuteCommandList(commands,true);}
@@ -356,6 +382,25 @@ internal sealed unsafe class GpuScene:IDisposable
     }
     internal int WindInstances {get;private set;}
     internal int WindBatches {get;private set;}
+    private void UploadSkin(WidgetRig rig,float phase)
+    {
+        if(wind==null || rig.Bones is <1 or >64 || !(phase>=0 && phase<=rig.Keys.Length-1))
+            throw new InvalidDataException("Widget palette");
+        int start=rig.Sample(phase,out var w)*rig.Bones;
+        D3D11_MAPPED_SUBRESOURCE map;
+        Check(ctx->Map((ID3D11Resource*)wind,0,D3D11_MAP.D3D11_MAP_WRITE_DISCARD,0,&map));
+        try
+        {
+            var p=(Parcel*)map.pData;
+            for(int j=0;j<rig.Bones;j++)
+            {
+                var m=Articulation.At(rig.BonesAt[start+j],rig.BonesAt[start+rig.Bones+j],w);
+                p[j]=new(m.X,m.Y,m.Z,default);
+            }
+        }
+        finally{ctx->Unmap((ID3D11Resource*)wind,0);}
+        var b=wind;ctx->VSSetConstantBuffers(1,1,&b);
+    }
     private void UploadWind(int first,int count)
     {
         if(wind==null || count is <1 or >64)throw new InvalidOperationException("Wind buffer count");
@@ -367,7 +412,7 @@ internal sealed unsafe class GpuScene:IDisposable
             for(int i=0;i<count;i++)
             {
                 ref readonly var d=ref scene.Items[first+i];
-                if(d.Mesh>=0 || d.Texture!=6)throw new InvalidDataException("Mixed staff pass");
+                if(d.Mesh>=0 || d.Texture!=scene.Items[first].Texture || data.HasStaff && d.Texture!=6)throw new InvalidDataException("Mixed staff pass");
                 var m=d.Transform;
                 p[i]=new(new(m.Translation,d.Phase),new(m.M11,m.M12,m.M13,(float)d.Light),
                          new(m.M21,m.M22,m.M23,0),d.Tint);
@@ -398,9 +443,9 @@ internal sealed unsafe class GpuScene:IDisposable
         }
         var a=Project(-.72f);var b=Project(.72f);
         if(!float.IsFinite((a+b).LengthSquared()))return;
-        previousStaff=(a,b,width,height,pose.Time.Staff.Serial,pose.Stamp,native);
+        previousStaff=(a,b,width,height,pose.Time.Aerial.Serial,pose.Stamp,native);
         if(last.Tick<=0 || last.W!=width || last.H!=height || last.Native!=native ||
-           last.Serial!=pose.Time.Staff.Serial || pose.Stamp<=last.Tick)return;
+           last.Serial!=pose.Time.Aerial.Serial || pose.Stamp<=last.Tick)return;
         float dt=(float)System.Diagnostics.Stopwatch.GetElapsedTime(last.Tick,pose.Stamp).TotalSeconds;
         if(dt is <.001f or >.090f || Vector2.DistanceSquared(last.A,a)>.09f*height*height ||
            Vector2.DistanceSquared(last.B,b)>.09f*height*height)return;
@@ -426,7 +471,7 @@ internal sealed unsafe class GpuScene:IDisposable
         {
             var item=scene.Items[i];
             var m=item.Transform*vp;
-            var ext=item.Mesh<0?new Vector3(.5f,.5f,0):new Vector3(.14f,1.01f,.14f);
+            var ext=item.Mesh<0?new Vector3(.5f,.5f,0):data.HasThunder?new Vector3(item.Mesh==2?5f:2.7f):new Vector3(.14f,1.01f,.14f);
             for(int j=0;j<(item.Mesh<0?4:8);j++)
             {
                 var corner=new Vector3((j&1)==0?-1:1,(j&2)==0?-1:1,(j&4)==0?-1:1)*ext;
@@ -443,7 +488,7 @@ internal sealed unsafe class GpuScene:IDisposable
         if(!(span.X>0 && span.Y>0))return;
         var c=new Constants{Model=Matrix4x4.CreateScale(span.X,span.Y,1)*Matrix4x4.CreateTranslation(mean.X,mean.Y,.5f),
                             ViewProjection=Matrix4x4.Identity};
-        Exposure(ref c,vp,pose,native);
+        if(data.HasStaff)Exposure(ref c,vp,pose,native);
         var rt=rtv;ctx->OMSetRenderTargets(1,&rt,null);
         ctx->OMSetBlendState(null,null,uint.MaxValue);
         ctx->PSSetShader(resolve,null,0);

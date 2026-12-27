@@ -14,6 +14,7 @@
  <EmbeddedResource Include="../Review/*.cso" LogicalName="Kinesis.%(Filename)%(Extension)"/>
  <EmbeddedResource Include="../Assets/Kelubi/*" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)"/>
  <EmbeddedResource Include="../Assets/Gilberta/*" LogicalName="Kinesis.Assets.Gilberta.%(Filename)%(Extension)"/>
+ <EmbeddedResource Include="../Assets/ZhuangFangyi/*" LogicalName="Kinesis.Assets.ZhuangFangyi.%(Filename)%(Extension)"/>
  <Reference Include="TerraFX.Interop.Windows"><HintPath>$(DalamudLibPath)\TerraFX.Interop.Windows.dll</HintPath></Reference>
 </ItemGroup>
 </Project>

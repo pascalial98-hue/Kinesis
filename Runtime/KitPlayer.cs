@@ -34,21 +34,44 @@ internal sealed class KitPicker(MotionKit initial)
     internal KitPlayer Active {get;private set;}=new(initial);
     private KitPlayer? previous;
     private Task<KitPlayer>? job;
-    internal bool Busy=>job!=null;
+    private Task? retiring;
+    private MotionKit? loading,wanted;
+    internal bool Busy=>wanted!=null;
     internal void Choose(MotionKit value)
     {
-        if(Busy || value==Active.Bank.Kit || !Catalog.Kits.Contains(value))return;
+        if(!Catalog.Kits.Contains(value))return;
+        if(value==Active.Bank.Kit){Cancel();return;}
+        wanted=value;
+        if(job==null)Prepare(value);
+    }
+    private void Prepare(MotionKit value)
+    {
+        // A rapid macro sequence can return to the active kit and immediately
+        // request another one. Keep at most one asset decoder in flight.
+        if(retiring is {IsCompleted:false})return;
+        retiring=null;
+        loading=value;
         job=previous?.Bank.Kit==value?Task.FromResult(previous):Task.Run(()=>new KitPlayer(value));
     }
     internal void Cancel()
     {
-        if(job!=null)_=job.ContinueWith(done=>{_=done.Exception;},TaskScheduler.Default);
-        job=null;
+        if(job!=null)retiring=job.ContinueWith(done=>{_=done.Exception;},TaskScheduler.Default);
+        job=null;loading=wanted=null;
     }
     internal bool Apply(Action<KitPlayer> bind)
     {
+        if(wanted==null)return false;
+        if(job==null)Prepare(wanted);
         if(job is not {IsCompleted:true} done)return false;
-        job=null;
+        // Serialize background work. Never bind an obsolete result when
+        // another equipment change or macro arrived during loading.
+        if(wanted!=loading)
+        {
+            _=done.Exception;
+            Prepare(wanted);
+            return false;
+        }
+        job=null;loading=wanted=null;
         var next=done.GetAwaiter().GetResult();
         if(!next.SameRig(Active.Bank))throw new InvalidDataException("Incompatible kit rig");
         next.Graph.Clear();next.Cues.Reset();

@@ -88,7 +88,7 @@ internal readonly record struct ObservedStride(StrideKey Physical,bool Jump,bool
 }
 
 internal readonly record struct Settings(bool Transitions,bool Turns,bool CameraTurns,bool Dash,
-    bool LongRecovery,bool AutoPaw,bool Theatre,float IdleDelay,float BodySway,bool Secondary,MotionProfile? Profile=null,bool Adaptive=true,bool JumpMotion=true,float BodyInertia=1,bool BuiltInIdle=false)
+    bool LongRecovery,bool AutoPaw,bool Theatre,float IdleDelay,float BodySway,bool Secondary,MotionProfile? Profile=null,bool Adaptive=true,bool JumpMotion=true,float BodyInertia=1,bool BuiltInIdle=false,bool ThunderEnabled=true)
 {
     internal static Settings Default=>new(true,true,true,true,true,false,true,3.5f,1,true);
 }
@@ -155,7 +155,7 @@ internal readonly record struct PoseTree(StridePose Basis,Take Action,Layers Mas
     Take BrakeLead=default,float BrakeWeight=0,RootSample Root=default,PoseSources Sources=default);
 internal readonly record struct Warp(float Heading,float Authority,float Look,Vector2 WeightShift,float Stride,float Impact,float Lean=0,float TurnLeft=0);
 internal readonly record struct AnimationFrame(StateKey State,Change Cause,float Age,PoseTree Tree,Warp Warp,
-    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0,StaffFrame Staff=default)
+    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0,AerialFrame Aerial=default)
 {
     internal float ArcClock=>Age-SweepDelay;
     internal bool Active=>State.Node!=Node.Off;

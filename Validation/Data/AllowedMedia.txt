@@ -98,6 +98,7 @@ TerraFX.Interop.DirectX.IXAudio2SourceVoice.Stop
 TerraFX.Interop.DirectX.IXAudio2SourceVoice.SubmitSourceBuffer
 TerraFX.Interop.DirectX.XAUDIO2_BUFFER.AudioBytes
 TerraFX.Interop.DirectX.XAUDIO2_BUFFER.Flags
+TerraFX.Interop.DirectX.XAUDIO2_BUFFER.LoopCount
 TerraFX.Interop.DirectX.XAUDIO2_BUFFER.pAudioData
 TerraFX.Interop.Windows.BOOL.op_Implicit
 TerraFX.Interop.Windows.HRESULT.op_Implicit

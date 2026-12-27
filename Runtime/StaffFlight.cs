@@ -49,17 +49,71 @@ internal sealed class StaffLibrary
         }
         if(input.ReadByte()!=-1)throw new InvalidDataException("Glide trailer");
     }
+
+    // Fit the two Gilberta takes once, before either the live graph or GPose
+    // samples them. The original deep chest lean puts the neck nearly horizontal.
+    // Work in the unbanked clip frame so turns and photo orientation stay intact.
+    internal void FitRider(Joint[] joints)
+    {
+        string[] chain=["n_hara","j_sebo_a","j_sebo_b","j_sebo_c","j_kubi","j_kao"];
+        var ids=Array.ConvertAll(chain,name=>Array.FindIndex(joints,j=>j.Name==name));
+        for(int k=0;k<ids.Length;k++)
+            if(ids[k]<0 || k>0 && joints[ids[k]].Parent!=chain[k-1])
+                throw new InvalidDataException("Rider spine "+chain[k]);
+
+        // The FF clip's reference neck-to-head lever points 27.51 degrees
+        // forward of vertical. The authored lever was vertical. Correct this
+        // in neck space before sharing the head turn across the two joints.
+        var referenceRay=Vector3.Transform(Vector3.UnitX,
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ,-27.51f*Rad));
+        var neckBind=Quaternion.CreateFromAxisAngle(Vector3.UnitZ,25.012f*Rad);
+        var headBind=Quaternion.CreateFromAxisAngle(Vector3.UnitZ,62.488f*Rad);
+        foreach(var track in tracks)
+        {
+            var clip=track.Body;
+            var keys=clip.Rotations[0];
+            for(int f=0;f<clip.Frames;f++)
+            {
+                // The returning run already has a natural head carriage. Fade
+                // out as the rider straightens, before the landing at key 186.
+                float amount=Ease((178-f)/16f);
+                if(amount==0)break;
+                int at=f*clip.Stride;
+                Quaternion chest=Quaternion.Identity;
+                for(int k=0;k<4;k++)chest*=keys[at+ids[k]];
+                chest=Quaternion.Normalize(chest);
+                ref var neck=ref keys[at+ids[4]];
+                ref var head=ref keys[at+ids[5]];
+                var gaze=Quaternion.Normalize(neck*head);
+
+                // +X points along the neck bone. In head space -Y is up and
+                // +X is forward. Keep the recorded sway and lightly support
+                // the longer lever with rider up and the direction of gaze.
+                var up=Vector3.Transform(Vector3.UnitY,Quaternion.Conjugate(chest));
+                var axis=.65f*Vector3.Transform(referenceRay,neck)+.17f*up
+                    +Vector3.Transform(new Vector3(.06f,-.12f,0),gaze);
+                // Share the side glance between joints before solving the swing.
+                // The inverse adjustment preserves the full authored gaze.
+                var twist=Quaternion.Slerp(neckBind,gaze*Quaternion.Conjugate(headBind),.30f);
+                var fitted=LegIk.FromTo(Vector3.Transform(Vector3.UnitX,twist),axis)*twist;
+                neck=Quaternion.Normalize(Quaternion.Slerp(neck,fitted,amount));
+                head=Quaternion.Normalize(Quaternion.Conjugate(neck)*gaze);
+            }
+        }
+    }
 }
 
-internal readonly record struct StaffFrame(int Serial,Side Side,float Age,float Release,
-    Sample Ride,Sample Leave,float Join,float Weight,float Opacity,float Heading,float Bank,StaffKey Prop)
+internal readonly record struct AerialFrame(int Serial,Side Side,float Age,float Release,
+    Sample Ride,Sample Leave,float Join,float Weight,float Opacity,float Heading,float Bank,StaffKey Prop,ThunderMode Thunder=ThunderMode.None,
+    float EarlyReturn=float.PositiveInfinity)
 {
     internal bool Active=>Ride.Clip!=null;
     internal bool Exiting=>Active && Release>=0;
-    internal float Volume=>Exiting?1-Ease((Release*60-12)/9):1;
+    internal bool IsThunder=>Thunder!=ThunderMode.None;
+    internal float Volume=>IsThunder?1:Exiting?1-Ease((Release*60-12)/9):1;
     // The sole clears the ground two frames into takeoff. It lands 49 frames
     // into the dismount, well after the prop fades at frame 24.
-    internal bool Airborne=>Active && Age*60>=2 && (!Exiting || Release*60<49);
+    internal bool Airborne=>Active && (IsThunder? (Exiting? Release*60<ThunderClock.Contact : Age>=ThunderClock.Vanish) : Age*60>=2 && (!Exiting || Release*60<49));
     internal Quaternion Rotation(int j)=>Join<=0?Ride.Rotation(j):
         Join>=1?Leave.Rotation(j):Quaternion.Slerp(Ride.Rotation(j),Leave.Rotation(j),Join);
     internal Vector3 Offset=>Vector3.Lerp(Ride.Local(1),Leave.Local(1),Join);
@@ -84,7 +138,7 @@ internal sealed class StaffClock(StaffLibrary tracks)
         qualifying=gap=age=0;release=-1;
         on=returning=false;yaw=roll=missing=returnArc=0;
     }
-    internal StaffFrame Advance(in AnimationFrame frame)
+    internal AerialFrame Advance(in AnimationFrame frame)
     {
         var f=frame.Input;var motion=frame.Motion;float dt=f.Dt;
         float ground=Wrap(f.RigYaw+Wrap(frame.Warp.Heading-f.RigYaw)*frame.Warp.Authority);
@@ -155,7 +209,7 @@ internal sealed class StaffClock(StaffLibrary tracks)
 
     // Shared by the live state machine and the in-place GPose clock. Only
     // Advance may decide whether a moving player gets on or off the staff.
-    internal static StaffFrame Sample(StaffLibrary library,int serial,Side side,double seconds,double release,float yaw,float roll)
+    internal static AerialFrame Sample(StaffLibrary library,int serial,Side side,double seconds,double release,float yaw,float roll)
     {
         double path=seconds*60;
         float elapsed=(float)seconds,exit=(float)(release*60);
@@ -175,7 +229,7 @@ internal sealed class StaffClock(StaffLibrary tracks)
     }
 }
 
-internal sealed class StaffLayer(MotionBank bank)
+internal sealed class AerialLayer(MotionBank bank)
 {
     // Keep solver history and the contact search on the unmodified ground graph.
     private readonly BonePose[] ground=new BonePose[bank.Joints.Length];
@@ -187,7 +241,7 @@ internal sealed class StaffLayer(MotionBank bank)
         if(saved)ground.CopyTo(pose,0);
         saved=false;
     }
-    internal void Apply(in StaffFrame frame,BonePose[] pose,bool[] owned,Quaternion parent,Quaternion visual,ContactFit fit)
+    internal void Apply(in AerialFrame frame,BonePose[] pose,bool[] owned,Quaternion parent,Quaternion visual,ContactFit fit)
     {
         if(!frame.Active)return;
         pose.CopyTo(ground,0);

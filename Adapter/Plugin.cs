@@ -22,6 +22,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly IGameGui gui;
     private readonly IClientState client;
     private readonly ICommandManager commands;
+    private readonly IChatGui chat;
     private readonly IPluginLog log;
     private readonly IGameInteropProvider interop;
     private readonly ISigScanner scanner;
@@ -49,8 +50,9 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private double diagnosticBudget=80;
 
     public Plugin(IDalamudPluginInterface pi, IFramework framework, IObjectTable objects, ICondition condition, IDataManager data,
-        IClientState client, ICommandManager commands, IPluginLog log, IGameInteropProvider interop, ISigScanner scanner, IGameConfig gameConfig, IGameGui gui, ITextureProvider textures)
+        IClientState client, ICommandManager commands, IPluginLog log, IGameInteropProvider interop, ISigScanner scanner, IGameConfig gameConfig, IGameGui gui, ITextureProvider textures,IChatGui chat)
     {
+        this.chat=chat;
         this.gui=gui;this.gameConfig=gameConfig;
         this.pi=pi; this.data=data; this.framework=framework; this.objects=objects; this.condition=condition;
         this.client=client; this.commands=commands; this.log=log; this.interop=interop; this.scanner=scanner;
@@ -61,7 +63,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         kits=new(kit);
         visual=new(bank,show,log);
         if (!commands.AddHandler(Cmd,new CommandInfo(Command) {
-            HelpMessage="打开律动设置。可用 on 或 off 启停本机动作。" }))
+            HelpMessage="打开律动设置。用 /kinesis kit 1 或 /kinesis 小刻 切换动作。输入 /kinesis help 查看装备联动与宏用法。" }))
             throw new InvalidOperationException("命令 /kinesis 已被占用");
         framework.Update += Update;
         LoadPlate(textures);
@@ -91,11 +93,12 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private enum VisualMode { Blocked, Ground, Jump }
     private bool Allowed(Character* c,CharacterBase* model,out string reason)=>
         Allowed(c,model,out reason,false)==VisualMode.Ground;
-    private VisualMode Allowed(Character* c,CharacterBase* model,out string reason,bool allowVisualJump)
+    private VisualMode Allowed(Character* c,CharacterBase* model,out string reason,bool allowVisualJump,bool allowCover=false)
     {
         reason="等待兼容骨架";
         if(c==null || model==null || c->DrawObject==null || (nint)c->DrawObject!=(nint)model ||
-           !c->DrawObject->IsVisible || model->GetModelType()!=CharacterBase.ModelType.Human ||
+           (!c->DrawObject->IsVisible && !(allowCover && Covered(c,model,false,true))) ||
+           model->GetModelType()!=CharacterBase.ModelType.Human ||
            !Midlander.Supports((int)((Human*)model)->RaceSexId) || model->Skeleton==null) return VisualMode.Blocked;
         reason="战斗、拔刀、施法或表演中";
         if(c->IsWeaponDrawn || condition[ConditionFlag.InCombat] || condition[ConditionFlag.Casting] ||
@@ -114,6 +117,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private void Release(string why,bool modelChanged=false)
     {
+        if(current.Aerial.IsThunder)
+            log.Information($"Kinesis thunder release, session={current.Aerial.Serial}, age={current.Aerial.Age:F3}, reason={why}, held={veil.Owner.Valid}.");
         rideSteps.Clear();
         if(record.On)record.Finish(default);
         DropGround();graph.Clear();bridge.Reset();visual.Clear(modelChanged);observing=false;
@@ -124,8 +129,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private string? kitNotice;
     private void ChooseKit(string id)
     {
-        kitNotice=null;
-        kits.Choose(Catalog.Resolve(id));
+        if(Gearsets.Lookup(id) is {} kit)SelectKit(kit,false);
     }
     private void CommitChoice()
     {
@@ -142,11 +146,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         }
         catch(Exception error)
         {
+            gearRequest=false;
             kitNotice="套装加载失败";
             log.Error(error,"Kinesis kept the current kit.");
             return;
         }
-        if(!bank.Kit.Staff)rideSteps.Dispose();
+        gearRequest=false;
+        if(!bank.Kit.HasAerial)rideSteps.Dispose();
         graphicsFailure=probeLogged=silent=false;
         drewSession=drewCycle=seenLayers=audioErrors=0;
         audioRetryAt=0;
@@ -161,7 +167,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         nint ikLocal=0;
         try
         {
-            CommitChoice();
+            bool logged=client.IsLoggedIn;
+            bool photo=logged && client.IsGPosing;
+            bool loading=logged && (condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51]);
+            bool cutscene=logged && (condition[ConditionFlag.WatchingCutscene] || condition[ConditionFlag.WatchingCutscene78]);
+            var c=logged && objects.LocalPlayer is { } local ? (Character*)local.Address : null;
+            WatchGearsets(logged,!photo && !loading && !cutscene?c:null);
+            if(!gearRequest || gearReady && CurrentGearset>0)CommitChoice();
             if(!config.Enabled) { EndPhoto();if(state!="已暂停") Release("已暂停",true); return; }
             if(Environment.TickCount64>=nextCheck)
             {
@@ -171,10 +183,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 other=pi.InstalledPlugins.Any(p=>p.IsLoaded && p.InternalName=="SweetPieMotion");
             }
             if(other){EndPhoto();Release("请先停用旧版动作控制器",true);return;}
-            if(!client.IsLoggedIn){EndPhoto();Release("等待登录",true);return;}
-            bool loading=condition[ConditionFlag.BetweenAreas] || condition[ConditionFlag.BetweenAreas51];
-            var c=objects.LocalPlayer is { } local ? (Character*)local.Address : null;
-            if(client.IsGPosing)
+            if(!logged){EndPhoto();Release("等待登录",true);return;}
+            if(photo)
             {
                 UpdatePhoto(c,client.TerritoryType,(float)fw.UpdateDelta.TotalSeconds,loading ||
                     condition[ConditionFlag.InCombat] || condition[ConditionFlag.Mounted] ||
@@ -182,7 +192,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 return;
             }
             if(inPhoto)EndPhoto();
-            if(loading || condition[ConditionFlag.WatchingCutscene] || condition[ConditionFlag.WatchingCutscene78])
+            if(loading || cutscene)
             { Release("切图或过场",true); return; }
             var model=c==null ? null : c->GetCharacterBase();
             if(c!=null && model!=null && config.Terrain.Body && (config.Terrain.Ik||config.Terrain.Stairs)
@@ -194,7 +204,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 && !condition[ConditionFlag.InFlight] && !condition[ConditionFlag.Diving] && !condition[ConditionFlag.Swimming]
                 && visual.Start(interop,scanner))ikLocal=(nint)c;
             bool jumpEnabled=config.JumpMotion && config.Transitions && source==MotionProfile.Authored;
-            var mode=Allowed(c,model,out var why,jumpEnabled);
+            var mode=Allowed(c,model,out var why,jumpEnabled,allowCover:true);
             bool jumping=mode==VisualMode.Jump;
             if(mode==VisualMode.Blocked) { Release(why, c==null || model==null); return; }
             int body=(int)((Human*)model)->RaceSexId;
@@ -216,7 +226,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 DropGround();
                 if(jumping || live.Jump.Known || current.State.InAir)ikLocal=0;
             }
-            if(!bridge.TryMotion(live,jumping,jumpEnabled,speed,dt,out var binding,out var cue))
+            if(!bridge.TryMotion(live,jumping,jumpEnabled,speed,dt,out var binding,out var cue,
+                coveredThunder:Covered(c,model,false)))
             {Release(live.NativeStrafe?"原生横移":live.Blocked?"其他动作":"等待地面步态");return;}
             if(binding.Paw){Release("使用原生站姿");return;}
             var controls=ReadStrideKey(jumpEnabled);
@@ -232,9 +243,13 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             float view=input.Single() || input.Chord()?GameplayView():float.NaN;
             var inputFrame=new FrameInput(dt,pos,c->Position.Y,model->Skeleton->Transform.Scale.Z,
                 c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
-            var frame=graph.Tick(inputFrame,config.Options(),visual.Support);
+            var frame=graph.Tick(inputFrame,PlaybackOptions(),visual.Support);
             if(!frame.Active)
-            {rideSteps.Clear();DropGround();current=default;visual.Clear();StopShow();state="采样";return;}
+            {
+                if(current.Aerial.IsThunder)Release("地面动作采样中断");
+                else{rideSteps.Clear();DropGround();current=default;visual.Clear();StopShow();state="采样";}
+                return;
+            }
             if(frame.State.Serial!=current.State.Serial && diagnosticBudget>=1)
             {
                 diagnosticBudget--;
@@ -243,21 +258,23 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             }
             current=frame;
             state=Label(frame);
-            if(!inTransition && !pressedJump && !controls.AutoRun && frame.State.Group!=Branch.Jump &&
+            if(!frame.Aerial.IsThunder && !inTransition && !pressedJump && !controls.AutoRun && frame.State.Group!=Branch.Jump &&
                driveInput && source.Drive)AfterGraph(frame);
             else DropGround();
             if(record.Armed && (frame.State.Node==Node.Pivot ||
                 frame.State is { Node:Node.Brake,Gait:Gait.Sprint } && frame.Cause==Change.Release))
                 record.Start();
             if(record.On)record.Capture(frame);
-            if(bank.Kit.Staff)
+            if(bank.Kit.HasAerial)
             {
                 if(binding.Gait==Gait.Sprint && frame.Motion.Moving)
                     rideSteps.Prepare(interop,scanner,log);
-                rideSteps.Update(owner,frame,frame.Staff.Active?visual.PerformancePose():default,log);
+                rideSteps.Update(owner,frame,frame.Aerial.Active?visual.PerformancePose():default,log);
             }
             UpdateShow(frame);
-            visual.Submit(owner,entity,c->ObjectIndex,model,frame,config.Values,body,config.HeightCm,record.On,zone:client.TerritoryType);
+            visual.Submit(owner,entity,c->ObjectIndex,model,frame,config.Values,body,config.HeightCm,record.On,
+                zone:client.TerritoryType,covered:Covered(c,model,false),
+                staff:show.HasStaff && frame.Aerial.Active && propSession!=null ? propSession.ArmStaff() : default);
         }
         catch(Exception e)
         {
@@ -273,11 +290,17 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private string Label(in AnimationFrame frame)
     {
-        if(frame.Staff.Active)return frame.Staff.Exiting?"离杖落地":frame.Staff.Age<.42f?"乘杖起飞":"法杖飞行";
+        if(frame.Aerial.IsThunder)return frame.Aerial.Exiting?"化雷 · 落地":frame.Aerial.Age<ThunderClock.Vanish?"化雷 · 起势":"化雷疾行";
+        if(frame.Aerial.Active)return frame.Aerial.Exiting?"离杖落地":frame.Aerial.Age<.42f?"乘杖起飞":"法杖飞行";
         if(bank.Kit.Rest==RestStyle.Repose)
         {
             if(frame.State.Node==Node.PawIntro)return "放松起势";
             if(frame.State.Node==Node.PawHold)return "放松站立";
+            if(bank.Kit.Thunder && frame.State.Node==Node.Story)return (frame.Tree.Action.Seconds*60) switch
+            {
+                >=540 and <1904=>"天师仪 · 投影",>=2444 and <4289=>"抱小兽 · 悬坐",
+                >=4829 and <5899=>"驻足回望",_=>"放松待机"
+            };
             if(frame.State.Node==Node.Story)return (frame.Tree.Action.Seconds*60) switch
             {
                 >=520 and <980=>"待机演出 01",>=1630 and <3108=>"待机演出 02",
@@ -320,9 +343,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     }
     private void Command(string _,string args)
     {
-        var key=args.Trim().ToLowerInvariant();
-        if(key is "on" or "off"){config.Enabled=key=="on";Save();}
-        else if(panel)ClosePanel();else Open();
+        ExecuteKitCommand(KitCommand.Parse(args));
     }
 
     public void Dispose()

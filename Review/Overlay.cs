@@ -21,16 +21,16 @@ public sealed unsafe partial class Plugin
     private void DrawStage()
     {
         if(graphicsFailure || !current.Active)return;
-        // Upload the staff on a steady ground stride, before the first
-        // visible frame. Drawing still requires a matched, recent pose.
-        bool warmup=show.HasStaff && gpu==null && !current.Staff.Active &&
+        // Prepare the selected flight on a steady ground stride. Visible
+        // output still requires a matched, recent pose.
+        bool warmup=(show.HasStaff || show.HasThunder) && gpu==null && !current.Aerial.Active &&
             current.Input.Binding.Gait==Gait.Sprint && current.Motion.MovingFor>=1 &&
             current.State.Node==Node.Stride && !current.Input.Travel.Stop;
         if(!warmup)
         {
-            if(current.Staff.Active)
+            if(current.Aerial.Active)
             {
-                if(current.Staff.Opacity<=.002f)return;
+                if(current.Aerial.Opacity<=.002f)return;
             }
             else if(show.HasStaff || current.State.Group!=Branch.Performance ||
                 current.Input.Input!=StrideKey.None || current.Input.AutoRun || current.Motion.Moving)return;
@@ -57,16 +57,21 @@ public sealed unsafe partial class Plugin
                 try{gpu=new(show,d);}
                 finally{d->Release();}
             }
-            if(warmup)return;
             var viewport=ImGui.GetMainViewport();
             Vector2 size=viewport.Size,origin=viewport.Pos;
             if(size.X<32 || size.Y<32)return;
+            float scale=Math.Min(1,2560/Math.Max(size.X,size.Y));
+            if(warmup)
+            {
+                if(bank.Thunder is {} library)
+                    gpu.PrimeThunder(context,library,(uint)(size.X*scale),(uint)(size.Y*scale));
+                return;
+            }
             var targets=RenderTargetManager.Instance();
             var texture=targets==null?null:targets->DepthStencil;
             var depth=texture==null?null:(ID3D11ShaderResourceView*)texture->D3D11ShaderResourceView;
             var depthWindow=texture==null?default:DepthWindow.Scene(texture->ActualWidth,texture->ActualHeight,
                 texture->AllocatedWidth,texture->AllocatedHeight,targets->RenderHeight,size);
-            float scale=Math.Min(1,2560/Math.Max(size.X,size.Y));
             Matrix4x4 vp=control->ViewProjectionMatrix, projection=camera->RenderCamera->ProjectionMatrix;
             Vector3 eye=camera->Position,at=camera->LookAtVector;
             var ray=at-eye;
@@ -88,6 +93,11 @@ public sealed unsafe partial class Plugin
             nint picture=gpu.Draw(context,depth,pose,view,projection,(uint)(size.X*scale),(uint)(size.Y*scale),vp,depthWindow,
                 propSession?.Owns(pose)==true);
             if(picture==0)return;
+            if(pose.Time.Aerial.IsThunder)
+            {
+                lightningDraw=System.Diagnostics.Stopwatch.GetTimestamp();
+                lightningSession=pose.Time.Serial;lightningPhoto=pose.Photo;
+            }
             ImGui.GetBackgroundDrawList(viewport).AddImage(new ImTextureID(picture),origin,origin+size);
             if(drewCycle!=pose.Time.Cycle || drewSession!=pose.Time.Serial)
             {

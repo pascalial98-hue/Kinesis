@@ -35,7 +35,7 @@ internal sealed class StaffLight
 
     internal int Emit(DrawPart[] items,int start,in Matrix4x4 mount,Quaternion camera,in StagePose pose)
     {
-        var flight=pose.Time.Staff;
+        var flight=pose.Time.Aerial;
         float alpha=flight.Opacity*flight.Weight*(1-Ease((flight.Release*60-10)/14));
         if(alpha<.002f)return start;
         var rod=Vector3.TransformNormal(Vector3.UnitY,mount);

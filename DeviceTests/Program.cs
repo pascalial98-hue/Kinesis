@@ -24,7 +24,7 @@ internal static unsafe partial class Program
         return v;
     }
 
-    private static int Pixels(GpuScene stage,string label,byte[]? coverage=null)
+    private static int Pixels(GpuScene stage,string label,byte[]? coverage=null,byte[]? rgba=null)
     {
         D3D11_TEXTURE2D_DESC d;stage.Target->GetDesc(&d);
         d.Usage=D3D11_USAGE.D3D11_USAGE_STAGING;d.BindFlags=0;
@@ -32,6 +32,8 @@ internal static unsafe partial class Program
         ID3D11Texture2D* cpu=null;
         Marshal.ThrowExceptionForHR(device->CreateTexture2D(&d,null,&cpu));
         var bytes=new byte[d.Width*d.Height*4];int k=0;
+        bool dump=label.StartsWith("zh-",StringComparison.Ordinal);
+        var straight=rgba??(dump?new byte[bytes.Length]:null);
         try
         {
             context->CopyResource((ID3D11Resource*)cpu,(ID3D11Resource*)stage.Target);
@@ -45,6 +47,7 @@ internal static unsafe partial class Program
                     for(int x=0;x<d.Width;x++,pixel+=4)
                     {
                         int off=4*(int)(y*d.Width+x);
+                        if(straight!=null)new ReadOnlySpan<byte>(pixel,4).CopyTo(straight.AsSpan(off,4));
                         if(coverage!=null)coverage[off/4]=pixel[3];
                         if(pixel[3]>32)k++;
                         for(int j=0;j<3;j++)bytes[off+j]=(byte)((pixel[j]*pixel[3]+(48+j*7)*(255-pixel[3]))/255);
@@ -56,6 +59,7 @@ internal static unsafe partial class Program
         }
         finally{cpu->Release();}
         if(label!="")File.WriteAllBytes(Path.Combine(folder,label+".rgba"),bytes);
+        if(dump)File.WriteAllBytes(Path.Combine(folder,label+"-layer.rgba"),straight!);
         return k;
     }
     private static void Test(Performance data)
@@ -122,7 +126,7 @@ internal static unsafe partial class Program
                 var take=bank.Staff![side];
                 var body=take.Body.At(1,Foot.Peet);
                 var k=take.At(body);
-                var v=new StaffFrame(1,side,1,-1,body,body,0,1,1,0,0,k);
+                var v=new AerialFrame(1,side,1,-1,body,body,0,1,1,0,0,k);
                 var time=new PerformanceTime(Node.Stride,1,1,60,v);
                 var pose=new StagePose(time,Matrix4x4.Identity,k.Left,k.Right,1,default,Quaternion.Identity);
                 var eye=k.Offset+new Vector3(3,.35f,0);
@@ -142,7 +146,7 @@ internal static unsafe partial class Program
                 int reverse=Draw(back,"");
                 Console.WriteLine($"GPU staff {side} visible {open}, split {split}/{reverse}, hidden {hidden}.");
                 Check(open>1800 && split>200 && split<open && Math.Abs(reverse-split)<18 && hidden==0,"flight occlusion");
-                var released=pose with{Time=time with{Staff=v with{Release=.55f,Opacity=0}}};
+                var released=pose with{Time=time with{Aerial=v with{Release=.55f,Opacity=0}}};
                 Check(!released.Time.VisibleScene && gpu.Draw(context,null,released,view,projection,1152,576)==0,"late rider");
                 Check(gpu.Draw(context,null,pose with{Time=new(Node.Story,1,1,120)},view,projection,1152,576)==0,
                     "unintended show props");
@@ -162,7 +166,7 @@ internal static unsafe partial class Program
             var take=bank.Staff![Side.Right];
             var body=take.Body.At(1,Foot.Peet);
             var k=take.At(body);
-            var ride=new StaffFrame(1,Side.Right,1,-1,body,body,0,1,1,0,0,k);
+            var ride=new AerialFrame(1,Side.Right,1,-1,body,body,0,1,1,0,0,k);
             var hub=k.Offset+Vector3.Transform(new Vector3(.018f,.781f,.002f),k.Rotation);
             var tangent=Vector3.Transform(Vector3.UnitY,k.Rotation);
             var up=Vector3.Transform(Vector3.UnitZ,k.Rotation);
@@ -241,9 +245,19 @@ internal static unsafe partial class Program
         device=local;context=dx;
         var bank=new MotionBank(Catalog.Gilberta);
         var show=new Performance(bank);
-        try{PropHostChecks.Test(data,show,folder);Test(data);TestPropHandoff(data);TestFlight(bank,show);TestViewport(bank,show);TestSceneHandoff(bank,show);TestPhoto(bank,show);TestAxial(bank,show,true);TestAxial(bank,show,false);}
+        try{
+            TestThunder(true);TestThunder(false);
+            if(args.Contains("zhuang"))return;
+            PropHostChecks.Test(data,show,folder);Test(data);TestPropHandoff(data);TestFlight(bank,show);TestViewport(bank,show);TestSceneHandoff(bank,show);TestPhoto(bank,show);TestAxial(bank,show,true);TestAxial(bank,show,false);}
         finally{context->Release();device->Release();}
         using var audio=new CueAudio();
+        var bed=new AudioCue(0,new byte[ThunderClock.LoopFrames*1600]);
+        foreach(int offset in new[]{0,1600,bed.Pcm.Length-8})
+        {
+            audio.Play(bed,offset,.04f,bed);
+            audio.Gain(0);audio.Stop();audio.Stop();
+        }
+        Console.WriteLine("OK local XAudio2 thunder attack, loop queue and focus stop (silent samples).");
         for(int i=0;i<3;i++)
         {
             // Submit zeros only. Test the exact offsets and lifetimes with no audible output.
@@ -262,7 +276,7 @@ internal static unsafe partial class Program
         }
         var ride=bank.Staff![Side.Right];
         var sample=ride.Body.At(1,Foot.Peet);
-        var glide=new StaffFrame(1,Side.Right,1,-1,sample,sample,0,1,1,0,0,ride.At(sample));
+        var glide=new AerialFrame(1,Side.Right,1,-1,sample,sample,0,1,1,0,0,ride.At(sample));
         var time=new PerformanceTime(Node.Stride,1,1,60,glide);
         var sound=new AudioCue(show.Sounds[0].Start,new byte[show.Sounds[0].Pcm.Length]);
         var player=new CuePlayer(show);
@@ -275,7 +289,7 @@ internal static unsafe partial class Program
             Check(player.Read(stamp,false).Stop,"flight background");
             audio.Stop();
             Check(player.Read(stamp with{Frame=104},true).Resumed,"return to flight sound");
-            Check(player.Read(stamp with{Frame=136,Staff=glide with{Release=.48f}},true).Stop,"late flight sound");
+            Check(player.Read(stamp with{Frame=136,Aerial=glide with{Release=.48f}},true).Stop,"late flight sound");
         }
         Console.WriteLine("OK WARP, native/reversed depth, resize, cancellation and audio device lifecycle.");
     }

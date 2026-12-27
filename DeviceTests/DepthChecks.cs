@@ -17,6 +17,12 @@ internal static unsafe partial class Program
             bool block=x<aw && y<ah?(x>=.43f*aw && x<.57f*aw || y>=.58f*ah || x>=.72f*aw && y<ah/2):filled;
             pixels[x+y*w]=block==reversed?1:0;
         }
+        return UploadDepth(pixels,w,h);
+    }
+
+    private static ID3D11ShaderResourceView* UploadDepth(float[] pixels,uint w,uint h)
+    {
+        Check(pixels.Length==w*h,"depth size");
         D3D11_TEXTURE2D_DESC desc=new(){Width=w,Height=h,MipLevels=1,ArraySize=1,SampleDesc=new(){Count=1},
             Format=DXGI_FORMAT.DXGI_FORMAT_R32_FLOAT,Usage=D3D11_USAGE.D3D11_USAGE_IMMUTABLE,
             BindFlags=(uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE};

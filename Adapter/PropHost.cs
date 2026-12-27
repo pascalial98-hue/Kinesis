@@ -19,6 +19,7 @@ internal sealed unsafe class PropHost(IDalamudPluginInterface pi,IPluginLog log,
     }
     private readonly Slot[] slots=Enumerable.Range(0,show.Models.Length).Select(_=>new Slot()).ToArray();
     private PropBatch? owner;
+    private PropMount? lateMount;
     private int live;
     private int notes=18;
     private int waitingPart,waitingState;
@@ -91,6 +92,23 @@ internal sealed unsafe class PropHost(IDalamudPluginInterface pi,IPluginLog log,
         item->Rotation=mount.Rotation;
         item->Scale=mount.Scale;
     }
+    private static void Refresh(BgObject* item,bool staff)
+    {
+        if(staff)item->IsTransformChanged=true;
+        item->UpdateCulling();
+        item->UpdateTransforms(false);
+    }
+    public bool FollowStaff(PropBatch batch,in PropMount mount)
+    {
+        // No IPC, load, lifetime or visibility changes in the animation pass.
+        if(!show.HasStaff || batch!=owner || live!=1 || !slots[0].Drawn ||
+            slots[0].Item==null || !(mount.Opacity>.002f))return false;
+        var item=slots[0].Item;
+        Move(item,mount);
+        Refresh(item,true);
+        lateMount=mount;
+        return true;
+    }
     private PropLoad Waiting(int part,int value)
     {
         waitingPart=part;waitingState=value;
@@ -134,7 +152,11 @@ internal sealed unsafe class PropHost(IDalamudPluginInterface pi,IPluginLog log,
             var slot=slots[i];var item=slot.Item;
             ref readonly var mount=ref batch.Poses[i];
             bool visible=mount.Opacity>0;
-            if(visible)Move(item,mount);
+            // On the next Update the measured pose is normally the one
+            // already applied after animation. Still advance opacity.
+            bool current=lateMount is {} last && last==mount;
+            lateMount=null;
+            if(visible && !current)Move(item,mount);
             bool changed=!slot.Checked || slot.Drawn!=visible;
             if(changed)
             {
@@ -146,14 +168,13 @@ internal sealed unsafe class PropHost(IDalamudPluginInterface pi,IPluginLog log,
                 item->SetTransparency(1-mount.Opacity);
                 slot.Alpha=mount.Opacity;
             }
-            item->UpdateCulling();
-            item->UpdateTransforms(false);
+            if(!current)Refresh(item,show.HasStaff);
         }
         return PropLoad.Ready;
     }
     public void Destroy()
     {
-        owner=null;
+        owner=null;lateMount=null;
         // Also covers a partial Spawn. Work backwards while the temporary
         // mapping is still owned. No lookup of another actor or equipment.
         while(live>0)

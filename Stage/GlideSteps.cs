@@ -8,9 +8,9 @@ internal readonly record struct GlideSteps(nint Actor,int Thread,long Stamp,long
         in AnimationFrame current,in StagePose applied)
     {
         if(actor==0 || thread<=0 || maxTicks<=0 || !current.Active || current.Input.Jump.Known ||
-           current.State.Group==Branch.Jump || !current.Staff.Airborne ||
-           !applied.Time.Matches(current) || !applied.Time.Staff.Airborne ||
-           !(applied.Time.Staff.Weight is >0 and <=1) ||
+           current.State.Group==Branch.Jump || !current.Aerial.Airborne ||
+           !applied.Time.Matches(current) || !applied.Time.Aerial.Airborne ||
+           !(applied.Time.Aerial.Weight is >0 and <=1) ||
            !(applied.Pelvis.LengthSquared() is >.98f and <1.02f) ||
            applied.Stamp<=0 || now<applied.Stamp ||
            now-applied.Stamp>=maxTicks || applied.Stamp>long.MaxValue-maxTicks)return default;

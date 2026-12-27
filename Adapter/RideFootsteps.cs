@@ -40,13 +40,13 @@ internal sealed class RideFootsteps : IDisposable
     {
         int current=Environment.CurrentManagedThreadId;
         if(current!=thread){Clear();return;}
-        if(session!=0 && (!frame.Staff.Active || session!=frame.Staff.Serial))
+        if(session!=0 && (!frame.Aerial.Active || session!=frame.Aerial.Serial))
         {
             log.Information($"Kinesis ride {session}: suppressed {muted} local footfalls, passed {unknown} unfamiliar events.");
             session=muted=unknown=0;
         }
         permission=GlideSteps.Observe(actor,current,Stopwatch.GetTimestamp(),Stopwatch.Frequency*95/1000,frame,evaluated);
-        if(permission.Actor!=0)session=frame.Staff.Serial;
+        if(permission.Actor!=0)session=frame.Aerial.Serial;
     }
 
     private void OnStep(nint actor,int id,int variant)

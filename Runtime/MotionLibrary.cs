@@ -17,8 +17,8 @@ internal sealed class PawLibrary
         if(kit.Rest==RestStyle.Repose)
         {
             if(!r.ReadBytes(4).AsSpan().SequenceEqual("KI02"u8))throw new InvalidDataException("KI02");
-            Short=Intro=new(r,stride,true);Story=new(r,stride,true);
-            if(Intro.Name!="repose" || Intro.Frames!=106 || Story.Name!="story" || Story.Frames!=3759 ||
+            Short=Intro=new(r,stride,true);Story=new(r,stride,true,ride:kit.Thunder);
+            if(Intro.Name!="repose" || Intro.Frames!=(kit.Thunder?271:106) || Story.Name!="story" || Story.Frames!=(kit.Thunder?6260:3759) ||
                 stream.ReadByte()!=-1)throw new InvalidDataException("Repose");
             MotionProfile.CheckLoop(Story);
             return;

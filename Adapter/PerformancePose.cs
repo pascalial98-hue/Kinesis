@@ -12,6 +12,9 @@ internal sealed unsafe partial class LocalAnimation
     private BonePose[] faceInput;
     private Vector3[] faceScale;
     private int leftWrist,rightWrist;
+    private readonly int[] thunderSlots=new int[ThunderBody.Count];
+    private readonly Vector3[] thunderJoints=new Vector3[ThunderBody.Count];
+    private ThunderReentry? recovery;
     private StagePose shot;
     private Vector3 photoTrim;
     internal bool PhotoApplied
@@ -81,7 +84,17 @@ internal sealed unsafe partial class LocalAnimation
         if(!(left.LengthSquared()<64 && right.LengthSquared()<64))return default;
         var root=Matrix4x4.CreateScale(scale)*Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q))*Matrix4x4.CreateTranslation(pos);
         var result=StagePose.ForBody(t,root,left,right,Stopwatch.GetTimestamp(),ratio,trim);
-        if(!t.Staff.Active)return result with {Photo=queued.Photo.Valid};
+        if(bank.Knife is {} knife && t.Loop && t.Frame>=KelubiGrip.First-KelubiGrip.Lead && t.Frame<KelubiGrip.Free && ratio>0)
+        {
+            var turn=data[rightWrist].Rotation;
+            Quaternion palm=new(turn.X,turn.Y,turn.Z,turn.W);
+            int finger=indices[knife.Middle];
+            float size=finger>0 && finger<pose->ModelPose.Length
+                ?KelubiGrip.HandScale(Vector3.Distance(Read(finger),right)/ratio):1;
+            if(palm.LengthSquared() is >.9f and <1.1f)
+                result=result with {RightRotation=Quaternion.Normalize(palm),HandSize=size};
+        }
+        if(!t.Aerial.Active)return result with {Photo=queued.Photo.Valid};
         // Read the live pelvis after the combined body commit. This includes
         // yaw, the torso lean, optional body scaling and the user's height trim.
         var seat=indices[1];
@@ -90,6 +103,36 @@ internal sealed unsafe partial class LocalAnimation
         var rot=data[seat].Rotation;
         Quaternion rotation=new(rot.X,rot.Y,rot.Z,rot.W);
         if(!(centre.LengthSquared()<36 && rotation.LengthSquared() is >.91f and <1.09f))return default;
-        return result with {Seat=(centre-trim)/ratio,Pelvis=Quaternion.Normalize(rotation),Photo=queued.Photo.Valid};
+        result=result with {Seat=(centre-trim)/ratio,Pelvis=Quaternion.Normalize(rotation),Photo=queued.Photo.Valid};
+        if(ThunderBody.Needed(t.Aerial))
+        {
+            var points=thunderJoints;
+            for(int i=0;i<points.Length;i++)
+            {
+                int slot=thunderSlots[i];
+                if(slot<=0 || slot>=pose->ModelPose.Length)return result;
+                points[i]=(Read(slot)-trim)/ratio;
+                if(!(points[i].LengthSquared()<36))return result;
+            }
+            result=result with {Body=ThunderBody.From(points)};
+            // Cache only numerical link offsets from a verified live pose.
+            // The first return can precede the next skeleton callback.
+            if(!t.Aerial.Exiting && result.Body.Valid && recovery!=null && !recovery.Ready(t.Aerial.Serial))
+            {
+                var chain=recovery.Chain;
+                var positions=recovery.Positions;
+                var orientations=recovery.Orientations;
+                for(int i=0;i<chain.Length;i++)
+                {
+                    int slot=indices[chain[i].Channel];
+                    if(slot<=0 || slot>=pose->ModelPose.Length)return result;
+                    var r=data[slot].Rotation;
+                    positions[i]=Read(slot)/ratio;
+                    orientations[i]=new(r.X,r.Y,r.Z,r.W);
+                }
+                recovery.Measure(t.Aerial.Serial,positions,orientations);
+            }
+        }
+        return result;
     }
 }

@@ -64,7 +64,7 @@ namespace FFXIVClientStructs.FFXIV.Client.Graphics.Scene
         public static readonly nint[] Pointers=new nint[16];
         public Vector3 Position,Scale;
         public Quaternion Rotation;
-        public bool IsVisible;
+        public bool IsVisible,IsTransformChanged;
         public float Transparency;
         public int Updates,Culls,Index;
         private bool cleaned;
@@ -217,7 +217,22 @@ internal static unsafe class PropHostChecks
             var staffMap=Cache(staff);var b=new PropBatch();
             b.Poses[0]=new(new(.4f,1.3f,2.1f),Quaternion.Identity,Vector3.One,.45f);
             Ensure(staff.Register(pi.Default,staffMap) && staff.Spawn(b) && staff.Place(b)==PropLoad.Ready,"staff adapter");
-            CheckFrame(b);staff.Destroy();Ensure(staff.Remove(pi.Default),"staff unregister");Balanced("staff");
+            CheckFrame(b);
+            var item=BgObject.At(0);
+            Ensure(item->IsTransformChanged && item->Updates==1,"initial transform");
+            item->IsTransformChanged=false;
+            var next=new PropMount(new(.54f,1.28f,2.2f),Quaternion.CreateFromAxisAngle(Vector3.UnitY,.31f),new(.94f),.8f);
+            Ensure(!staff.FollowStaff(new PropBatch(),next) && staff.FollowStaff(b,next),"staff owner");
+            Ensure(item->Position==next.Position && item->Rotation==next.Rotation && item->Scale==next.Scale &&
+                item->IsTransformChanged && item->Updates==2 && item->Culls==2 &&
+                MathF.Abs(item->Transparency-.55f)<1e-6f,"late transform only");
+            b.Poses[0]=next;
+            Ensure(staff.Place(b)==PropLoad.Ready && item->Updates==2,"duplicate placement after animation");
+            CheckFrame(b);
+            b.Poses[0]=next with {Position=Vector3.Zero};
+            Ensure(staff.Place(b)==PropLoad.Ready && item->Updates==3,"normal placement resumes");
+            CheckFrame(b);staff.Destroy();Ensure(!staff.FollowStaff(b,next),"released staff");
+            Ensure(staff.Remove(pi.Default),"staff unregister");Balanced("staff");
         }
         Console.WriteLine($"OK prop adapter: {BgObject.Created} created and destroyed, {pi.Adds} leases returned, 13 partial creations, two complete live/photo simulations.");
     }

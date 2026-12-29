@@ -11,6 +11,10 @@ internal static class JogTurn
         Frac(StrideClock.Centre(Gait.Run)+(left?.5f:0)-44/40f);
     internal static float Catch(float age)=>
         Ease((age-.165f)/.078f)*(1-Ease((age-.325f)/.145f));
+    // Retain the take-off foot. If the continuing loop needs the
+    // opposite catch, move to its paired take during the airborne beat.
+    internal static float LandingWeight(PivotMode mode,float time)=>
+        Ease((time-(mode==PivotMode.Curve?.067f:.100f))/.094f);
     internal static float Influence(float time)=>
         1-Ease((time-Loaded)/(End-Loaded));
 }

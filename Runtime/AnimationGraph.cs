@@ -10,6 +10,11 @@ internal sealed class AnimationGraph(MotionBank bank)
     private readonly ThunderClock? thunder=bank.Thunder is {} lightning?new(lightning):null;
     private readonly StaffClock? glide=bank.Staff is {} tracks?new(tracks):null;
     private readonly StrideClock stride=new();
+    private GaitTransfer slow;
+    private bool rising,matchJog,fromHop;
+    private bool? oppositeLanding;
+    private float approachRate;
+    private float walkPhase,walkRate,runFade;
     private readonly JumpPath jump=new(bank.Jumps);
     private readonly BodyWarp warp=new();
     private DirectionalFacing facing;
@@ -52,6 +57,8 @@ internal sealed class AnimationGraph(MotionBank bank)
         glide?.Clear();thunder?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
         turnKey=sidePivot=StrideKey.None;lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
+        slow=default;rising=matchJog=fromHop=false;oppositeLanding=null;
+        approachRate=walkPhase=walkRate=runFade=0;
         lead=brakingFrom=0;
         age=clock=stationary=movingFor=observedSpeed=0;preview=Gait.Idle;
         metered=fullTurn=demo=skipJump=externalPaw=shortStop=false;
@@ -210,14 +217,43 @@ internal sealed class AnimationGraph(MotionBank bank)
             float beat=profile==MotionProfile.Authored && f.Binding.Strafe==0 && !f.Binding.NativeLead
                 ?FootfallClock.Target(f.Binding):float.NaN;
             float bias=!adaptive?0:wasLateral?1f:next.Cause==Change.Resume?.15f:next.Cause==Change.Recover?.85f:.6f;
-            float match=Search.Select(gait,foot,stride.Phase,plan,beat,bias);
-            if(match!=stride.Phase)stride.Align(gait,match);
+            if(rising && float.IsFinite(beat))
+            {
+                // Place the incoming run while the old walk still has
+                // full weight. Never rewind the visible walking cycle.
+                float gap=PhaseError(stride.Phase+16/40f-19/64f,beat);
+                float mismatch=Ease((Math.Abs(gap)-.08f)/.08f);
+                float late=Ease((-gap-.30f)/.15f);
+                float advance=mismatch*(gap>0?.055f:float.Lerp(-.088f,-.13f,late));
+                runFade=gap>0?.205f+.118f*Ease((gap-.10f)/.09f):.205f+.023f*late;
+                runFade/=stride.PlaybackScale;
+                stride.Align(gait,beat+advance,true);
+            }
+            else
+            {
+                float match=Search.Select(gait,foot,stride.Phase,plan,beat,bias);
+                if(match!=stride.Phase)stride.Align(gait,match);
+            }
         }
         // A true move_b reversal hands back to a lateral source, while
         // facing A/D uses the same forward clock as W/S.
         bool forward=profile==MotionProfile.Authored && !sidePivot.SideKey();
         var mask=action==null?default:BlendTree.ActionMask(key,action.Duration,sampleClock,sourceRate,depth,forward);
-        var phase=stride.Tick(gait,f,m,key,dt,forward,age,mask==Layers.Full);
+        if(slow.Active)
+        {
+            sampleClock=clock*slow.Tempo+slow.Entry;
+            mask=GaitTransfer.Mask(slow.Take!.Duration-sampleClock);
+        }
+        var phase=stride.Tick(gait,f,m,key,dt,forward,age,mask==Layers.Full,slow,rising);
+        if(matchJog && key.Mode==PivotMode.Curve)
+            mask=mask with {Legs=JogTurn.Influence(sampleClock)};
+        if(matchJog && oppositeLanding==null && sampleClock>=.075f &&
+            (key.Mode==PivotMode.Curve || f.Binding.NativeLead || sampleClock>=.124f))
+        {
+            float expected=JogTurn.Entry(key.Side==Side.Left)+.565f/Gait.Run.Period();
+            float forecast=phase+approachRate*(.565f-sampleClock);
+            oppositeLanding=Math.Abs(PhaseError(forecast,expected))>.26f;
+        }
         // The start is still at full weight here. Align the loop under it
         // once. A moving strafe, external performance or a turn has its own
         // phase authority and cannot be sought by this preparation pass.
@@ -237,8 +273,22 @@ internal sealed class AnimationGraph(MotionBank bank)
         }
         float sampleRate=key.Node==Node.Pivot && key.Gait==Gait.Sprint && key.Mode==PivotMode.Keys && sampleClock<=0?0:sourceRate;
         var steering=facing.Advance(key,f,m,warp.Visible,opt.Transitions && profile==MotionProfile.Authored);
+        if(slow.Active)sampleRate=slow.Tempo;
         var pose=tree.Evaluate(key,action,sampleClock,age,sampleRate,phase,stride.Rate,stride.Cadence,
             m,f,opt,join,earlyJoin,mask,externalPaw,steering);
+        if(slow.Timing.Delay>0)pose=pose with {Timing=slow.Timing};
+        if(matchJog && oppositeLanding==true)
+        {
+            var catchClip=bank.Turns.Get(ActionKey.RunPivot,key.Side==Side.Left?Side.Right:Side.Left).Clip;
+            pose=pose with {Landing=new(catchClip,sampleClock,1),
+                LandingMix=JogTurn.LandingWeight(key.Mode,sampleClock)};
+        }
+        if(rising && age<runFade)
+        {
+            var step=bank.Cycle(Gait.Walk);
+            var from=new Take(step,Frac(walkPhase+age*walkRate)*step.Duration,walkRate*step.Duration,true);
+            pose=pose with {WalkOff=new(from,age,runFade)};
+        }
         if(lead>0 && brakeLead!=null && age<lead+.072f)
         {
             // Match the old loaded foot through a short stop-to-turn
@@ -267,7 +317,7 @@ internal sealed class AnimationGraph(MotionBank bank)
             placement=placement with {Lean=torsoLean,Look=placement.Look+(steering.Active?0:.10f*aim*profile.Lean)};
         else if(key.Group==Branch.Travelling)placement=placement with {Lean=torsoLean};
         return new(key,reason,age,pose,placement,f,m,curve,depth,opt.Secondary,plan,profile.Inertia,warp.SweepDelay,
-            adaptive,inertia,cycle);
+            adaptive,inertia,cycle,GaitChange:slow.Active || matchJog || (rising || fromHop) && age<.5f);
     }
 
     // Safety / jump vetoes are handled before this table.
@@ -436,7 +486,30 @@ internal sealed class AnimationGraph(MotionBank bank)
         bool wasCut=(before.Node is Node.Brake or Node.Dash or Node.Pivot or Node.Start or Node.TurnStart)
             && clock<length-.026f;
         if(wasCut)Interrupts++;
-        var side=next.Side??tree.SelectSide(next,before,stride.Phase,m,support);
+        fromHop=matchJog && next.Node==Node.Stride && next.Cause==Change.Finish;
+        oppositeLanding=null;
+        approachRate=Math.Clamp(stride.Cadence,1.5f,1.95f);
+        matchJog=next.Node==Node.Pivot && next.Gait==Gait.Run && !m.Cross && !f.LateralInput &&
+            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored;
+        rising=next.Cause==Change.Shift && next.Node==Node.Stride && next.Gait==Gait.Run &&
+            before.Gait==Gait.Walk && opt.Transitions &&
+            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored &&
+            !lateralLast && !f.LateralInput && f.Binding.Strafe==0 && !f.Binding.NativeLead;
+        if(rising)
+        {
+            walkRate=stride.Cadence;
+            walkPhase=Frac(stride.Phase+walkRate*f.Dt);
+        }
+        float boost=Math.Clamp(stride.Cadence*Gait.Run.Period(),1,1.24f);
+        // Keep the loop at its native playback scale (including 1.24x).
+        // Carry just part of the boost through the deceleration take.
+        float tempo=1+.45f*(boost-1);
+        slow=next.Node==Node.Downshift && next.Gait==Gait.Walk && before.Gait==Gait.Run &&
+            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored &&
+            !lateralLast && !f.LateralInput && f.Binding.Strafe==0
+            ?Search.Slow(support,stride.Phase,f.Dt*tempo,before.Turning,FootfallClock.Target(f.Binding),
+                boost/tempo/(f.Binding.Length is >.7f and <1.35f?f.Binding.Length:Gait.Walk.Period()),tempo):default;
+        var side=slow.Active?slow.Side:next.Side??tree.SelectSide(next,before,stride.Phase,m,support);
         lead=brakingFrom=0;brakeLead=null;
         if(next.Mode==PivotMode.Keys && next.Gait==Gait.Sprint)
         {

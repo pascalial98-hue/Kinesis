@@ -151,11 +151,25 @@ internal readonly record struct Layers(float Core,float Legs,float Secondary)
 internal readonly record struct DirectionPose(Clip? Curve,Clip? Grade,float Bend,float Slope,
     Clip? Opposite=null,float LivePhase=0);
 internal readonly record struct StridePose(Take Low,Take High,float Ratio,DirectionPose Direction,float Phase,float Rate,float Stretch);
+internal readonly record struct StepRelease(Take Source,float Age,float Span)
+{
+    internal bool Active=>Source.Clip!=null && Age<Span;
+    internal float Weight=>1-MotionMath.Ease(Age/Span);
+}
 internal readonly record struct PoseTree(StridePose Basis,Take Action,Layers Mask,float JoinSeconds,
-    Take BrakeLead=default,float BrakeWeight=0,RootSample Root=default,PoseSources Sources=default);
+    Take BrakeLead=default,float BrakeWeight=0,RootSample Root=default,PoseSources Sources=default,Take Landing=default,float LandingMix=0,StepRelease WalkOff=default,
+    StepTiming Timing=default)
+{
+    // Fade weights and GPose advance on the nominal clock. Only the
+    // sampled pose (including the inertializer's look-ahead) is retimed.
+    internal float ActionTime=>Timing.Sample(Action.Seconds);
+    internal Sample SampleAction(float ahead)=>Timing.Delay>0
+        ?Action.Clip!.At(Timing.Sample(Action.Seconds+ahead*Action.Rate),Foot.Peet)
+        :Action.SampleAt(ahead);
+}
 internal readonly record struct Warp(float Heading,float Authority,float Look,Vector2 WeightShift,float Stride,float Impact,float Lean=0,float TurnLeft=0);
 internal readonly record struct AnimationFrame(StateKey State,Change Cause,float Age,PoseTree Tree,Warp Warp,
-    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0,AerialFrame Aerial=default)
+    FrameInput Input,Trajectory Motion,float Bend,float Depth,bool Secondary,MotionPlan Plan=default,float Inertia=1,float SweepDelay=0,bool Adaptive=false,float BodyInertia=0,int Cycle=0,AerialFrame Aerial=default,bool GaitChange=false)
 {
     internal float ArcClock=>Age-SweepDelay;
     internal bool Active=>State.Node!=Node.Off;

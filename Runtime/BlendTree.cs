@@ -26,6 +26,7 @@ internal sealed class StrideClock
     internal float Phase {get;private set;}
     internal float Rate {get;private set;}
     internal float Cadence=>sound.Tracking?sound.Cadence:Rate;
+    internal float PlaybackScale{get;private set;}=1;
     internal static float Centre(Gait gait)=>gait switch
     { Gait.Walk=>1.5f/64, Gait.Run=>.5f/40, Gait.Sprint=>-1f/42, _=>0 };
     internal static (float At,float Phase) PivotContact(Gait gait,Side side)=>(gait,side) switch
@@ -36,7 +37,7 @@ internal sealed class StrideClock
         (Gait.Sprint,_)=>(.49426f,.68681f),
         _=>default
     };
-    internal void Clear(){sound.Reset();trim=0;prepared=transferring=false;cycle=Rate=Phase=0;first=true;}
+    internal void Clear(){sound.Reset();PlaybackScale=1;trim=0;prepared=transferring=false;cycle=Rate=Phase=0;first=true;}
     internal void Enter(StateKey key,StateKey before,Clip? clip,in FrameInput f,float rate,bool carryBeat=false,bool forward=true)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
@@ -66,12 +67,13 @@ internal sealed class StrideClock
             p=clip.Out-clip.Duration/rate/g.Period();
         cycle=Frac(p-Centre(g));
     }
-    internal void Align(Gait gait,float phase)
+    internal void Align(Gait gait,float phase,bool restart=false)
     {
+        if(restart)Rate=PlaybackScale/gait.Period();
         cycle=Frac(phase-Centre(gait));first=true;
     }
     internal void Delay(float seconds,Gait gait)=>cycle=Frac(cycle-seconds/gait.Period());
-    internal float Tick(Gait g,in FrameInput f,in Trajectory m,StateKey key,float dt,bool sync,float age,bool covered)
+    internal float Tick(Gait g,in FrameInput f,in Trajectory m,StateKey key,float dt,bool sync,float age,bool covered,GaitTransfer slow=default,bool rising=false)
     {
         float speed=g==Gait.Idle?1:Math.Clamp(m.Smoothed/g.Nominal(),.74f,1.11f);
         float normal=1/g.Period();
@@ -88,7 +90,22 @@ internal sealed class StrideClock
             float protection=transferring && !covered?1:0;
             if(key.Node==Node.Stride && !f.Binding.NativeLead)
                 protection*=1-Ease((age-.52f)/.40f);
-            Rate=sound.Forward(f.Binding,Frac(cycle+Centre(g)),outlet,Rate,dt,covered || entry,protection,out seed);
+            if(rising)protection=Math.Max(protection,.85f*(1-Ease((age-.28f)/.48f)));
+            Rate=sound.Forward(f.Binding,Frac(cycle+Centre(g)),outlet,Rate,dt,covered || entry,protection,out seed,
+                first && rising?PlaybackScale:1);
+            if(!f.Binding.NativeLead)
+                PlaybackScale=Math.Clamp(sound.Cadence*(f.Binding.Length is >.5f and <1.35f?
+                    f.Binding.Length:g.Period()),1,1.24f);
+            if(slow.Active && covered)
+            {
+                float native=sound.Cadence;
+                float diff=PhaseError(outlet,cycle+Centre(g)+dt*native);
+                float span=Math.Max(.13f,(slow.Take!.Duration-slow.Entry-.46f)/slow.Tempo-age);
+                float adjust=Math.Clamp(2.5f*diff/span,-.95f*native,.95f*native);
+                cycle=Frac(cycle+adjust*dt);
+                Rate=native;
+                seed=false;
+            }
             if(seed)cycle=Frac(outlet-Centre(g));
         }
         else
@@ -100,7 +117,7 @@ internal sealed class StrideClock
                 Rate+=(target-Rate)*Damp(dt,.099f);
             }
         }
-        if(!first && !seed)cycle=Frac(cycle+Rate*dt);
+        if((!first || slow.Active) && !seed)cycle=Frac(cycle+Rate*dt);
         if(trim!=0)
         {
             float fraction=Ease((age-trimStart)/trimSpan);

@@ -34,7 +34,11 @@ internal sealed class PosePipeline(MotionBank bank)
         var curve=dir.Curve?.Phase(phase,Foot.Peet)??default;
         var hill=dir.Grade?.Phase(phase,Foot.Peet)??default;
         bool overlay=tree.Action.Clip!=null;
-        var action=advance==0 && tree.Root.Valid?tree.Root.Bones:overlay?tree.Action.SampleAt(advance):default;
+        var action=advance==0 && tree.Root.Valid?tree.Root.Bones:overlay?tree.SampleAction(advance):default;
+        var exit=tree.WalkOff;
+        var walking=exit.Active?exit.Source.SampleAt(advance):default;
+        bool swap=tree.LandingMix>0 && tree.Landing.Clip!=null;
+        var receiver=swap?tree.Landing.SampleAt(advance):default;
         bool loading=tree.BrakeWeight>0 && tree.BrakeLead.Clip!=null;
         var brake=loading?tree.BrakeLead.SampleAt(advance):default;
         var sources=tree.Sources;
@@ -69,7 +73,13 @@ internal sealed class PosePipeline(MotionBank bank)
             }
             if(dir.Curve!=null)p=BonePose.Mix(p,Direction(curve),dir.Bend);
             if(dir.Grade!=null)p=BonePose.Mix(p,Direction(hill),dir.Slope);
-            if(overlay)p=BonePose.Mix(p,Read(action),tree.Mask.For(joint.Part));
+            if(overlay)
+            {
+                var turn=Read(action);
+                if(swap)turn=BonePose.Mix(turn,Read(receiver),tree.LandingMix);
+                p=BonePose.Mix(p,turn,tree.Mask.For(joint.Part));
+            }
+            if(exit.Active)p=BonePose.Mix(p,Read(walking),exit.Weight);
             if(loading)p=BonePose.Mix(p,Read(brake),tree.BrakeWeight);
             if(sources.Live>0)
             {

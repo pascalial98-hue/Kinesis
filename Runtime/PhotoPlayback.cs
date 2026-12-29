@@ -72,13 +72,14 @@ internal sealed class PhotoPlayback(MotionBank bank)
     private double lifetime,age,clock,section,phase;
     private float heading,visualYaw,seatHeading,rate,join,depth;
     private int cycle;
+    private bool matched;
     internal bool Open {get;private set;}
     internal bool ValidFor(PhotoOwner id)=>Open && id.Valid && id==origin;
     internal bool HasSource=>saved.Active;
     internal void Clear()
     {
         Open=false;origin=default;saved=default;stamp=0;
-        ride=default;initial=default;state=default;turn=null;
+        ride=default;initial=default;state=default;turn=null;matched=false;
     }
 
     internal void Remember(in AnimationFrame frame,PhotoOwner id,long now)
@@ -100,6 +101,7 @@ internal sealed class PhotoPlayback(MotionBank bank)
         saved=default;origin=id;Open=true;
         lifetime=section=releaseStart=0;join=0;
         state=fresh?last.State:new(Node.Idle,Gait.Idle,PivotMode.None,Side.Right,1);
+        matched=fresh && last.GaitChange;
         initial=last.Tree with {JoinSeconds=0};
         sourceWarp=last.Warp;
         depth=fresh?last.Depth:1;
@@ -133,7 +135,7 @@ internal sealed class PhotoPlayback(MotionBank bank)
         var gait=next is Node.Stride or Node.Land?state.Gait:Gait.Idle;
         bool jumped=state.Group==Branch.Jump;
         if(turn!=null)heading+=sourceWarp.TurnLeft;
-        turn=null;sourceWarp=default;depth=1;
+        turn=null;sourceWarp=default;depth=1;matched=false;
         state=new(next,gait,PivotMode.None,state.Side,state.Serial==int.MaxValue?1:state.Serial+1);
         cycle=next==Node.Story?1:0;
         age=clock=section=Math.Max(0,extra);
@@ -242,6 +244,10 @@ internal sealed class PhotoPlayback(MotionBank bank)
             if(section>0)
             {
                 mask=BlendTree.ActionMask(state,c.Duration,seconds,act.Rate,depth,true);
+                if(matched && state is {Node:Node.Downshift,Gait:Gait.Walk})
+                    mask=GaitTransfer.Mask(c.Duration-seconds);
+                if(matched && state is {Node:Node.Pivot,Gait:Gait.Run,Mode:PivotMode.Curve})
+                    mask=mask with {Legs=JogTurn.Influence(seconds)};
                 if(state.Node==Node.Brake && state.Gait!=Gait.Sprint)
                 {
                     float amount=Math.Min(initial.Mask.Core,Ease((c.Duration-seconds)/.265f));
@@ -251,7 +257,18 @@ internal sealed class PhotoPlayback(MotionBank bank)
         }
         var root=turn==null?default:section==0?initial.Root:turn.At((float)clock);
         float brake=initial.BrakeWeight*(1-Ease((float)section/.135f));
-        return new(basis,act,mask,join,brake>0?Advance(initial.BrakeLead,section):default,brake,root,sources);
+        // A frozen copy retains the exact incoming layer weights. Both
+        // handoffs advance from the photo clock alone after it resumes.
+        var landing=Advance(initial.Landing,section);
+        float mix=landing.Clip==null?0:section==0?initial.LandingMix:JogTurn.LandingWeight(state.Mode,(float)clock);
+        var exit=initial.WalkOff;
+        if(exit.Active)
+        {
+            exit=exit with {Source=Advance(exit.Source,section),Age=exit.Age+(float)section};
+            if(!exit.Active)exit=default;
+        }
+        return new(basis,act,mask,join,brake>0?Advance(initial.BrakeLead,section):default,brake,
+            root,sources,landing,mix,exit,initial.Timing);
     }
 
     internal AnimationFrame Play(in FrameInput placement,float delta,Settings options)
@@ -303,6 +320,6 @@ internal sealed class PhotoPlayback(MotionBank bank)
             }
         }
         return new(state,Change.Synchronize,(float)age,tree,warp,input,default,0,depth,
-            options.Secondary,Cycle:cycle,Aerial:staff);
+            options.Secondary,Cycle:cycle,Aerial:staff,GaitChange:matched);
     }
 }

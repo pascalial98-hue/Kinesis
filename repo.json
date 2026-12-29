@@ -3,7 +3,7 @@
     "Author": "pascalial98-hue",
     "Name": "Kinesis · 律动",
     "InternalName": "Kinesis",
-    "AssemblyVersion": "0.4.0.9",
+    "AssemblyVersion": "0.4.0.10",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
@@ -23,7 +23,7 @@
       "庄方宜",
       "ZhuangFangyi"
     ],
-    "Changelog": "0.4.0.9 · 点击右上角「−」收为可拖动的悬浮 K 图标，单击图标或输入 /kinesis 展开。收起和展开都有过渡动画。面板可拖出游戏画面，双击标题栏空白处回中。",
+    "Changelog": "0.4.0.10 · 优化三套动作在步行和慢跑之间的换脚衔接，修复慢跑切回步行时右脚偶尔连续落地两次的问题。慢跑折返的小跳落地更连贯，保留原有跑步节奏和移动速度。",
     "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/store/zhuang.png",
@@ -37,13 +37,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "AcceptsFeedback": false,
-    "TestingAssemblyVersion": "0.4.0.9",
+    "TestingAssemblyVersion": "0.4.0.10",
     "TestingDalamudApiLevel": 15,
-    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
-    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
-    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.9/Kinesis.zip",
+    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.10/Kinesis.zip",
+    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.10/Kinesis.zip",
+    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.4.0.10/Kinesis.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798371810
+    "LastUpdate": 1798544614
   }
 ]

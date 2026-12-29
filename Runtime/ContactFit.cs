@@ -401,6 +401,13 @@ internal sealed partial class ContactFit
                 var axis=Axis(frame.Warp.Heading-yaw);
                 float span=Vector2.Dot(Horizontal(reach),axis);
                 correction+=axis*(span*(frame.Warp.Stride-1)*(1-grip));
+                // A decelerating stride can span two source clocks. Keep
+                // floor height, but let the pad roll across the ground.
+                if(frame.GaitChange)
+                {
+                    float release=frame.State.Node==Node.Stride?Ease((frame.Age-.17f)/.32f):0;
+                    correction*=.055f+.945f*release;
+                }
                 // Release the old contact at finite speed; do not jump from
                 // maximum pin to zero when the new direction takes over.
                 // An inertial handoff keeps the previous local pose for one
@@ -506,6 +513,17 @@ internal sealed partial class ContactFit
                 if(Math.Abs(height-ground)>limit)
                     candidate.EaseTo(p,leg,prediction,blend*limit/Math.Abs(height-ground));
                 candidate=Links.Read(p,leg);
+            }
+            if(frame.GaitChange && solved && frame.Age<.31f)
+            {
+                float angle=2*MathF.Acos(Math.Clamp(chains[side].Similarity(candidate),0,1));
+                if(angle>12*dt)
+                {
+                    float cap=dt*(12+5*MathF.Tanh((angle/dt-12)/5));
+                    chains[side].EaseTo(p,leg,candidate,cap/angle);
+                    candidate=Links.Read(p,leg);
+                    clearance=Math.Max(clearance,.00125f-Shape(p,leg).Floor(hull,Foot.Peet));
+                }
             }
             pin.Previous=chains[side];
             chains[side]=candidate;

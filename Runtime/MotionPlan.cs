@@ -80,6 +80,7 @@ internal sealed partial class PhaseSearch
     {
         this.bank=bank;shape=new(bank);work=new BonePose[bank.Joints.Length];
         Prepare(MotionProfile.Authored);
+        PrepareSteps();
     }
     internal void Prepare(MotionProfile profile)
     {

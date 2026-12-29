@@ -49,7 +49,7 @@ internal sealed class FootfallClock
         Measure(target,nominal,dt,false)?Follow(phase,target,dt,0):filtered;
 
     internal float Forward(in Playback sample,float phase,float target,float previous,float dt,
-        bool canSeed,float protection,out bool seed)
+        bool canSeed,float protection,out bool seed,float initialScale=1)
     {
         if(sample.NativeLead && !lead)Reset();
         seed=canSeed && !ready;
@@ -58,7 +58,9 @@ internal sealed class FootfallClock
         bool boundary=sample.NativeLead?sample.Phase>=1:lead || loopStart;
         loopStart=lead && !sample.NativeLead && sample.Phase==0;
         lead=sample.NativeLead;
+        bool start=!ready;
         bool fresh=Measure(target,1/sample.Gait.Period(),dt,boundary);
+        if(start)filtered*=initialScale;
         if(seed)return filtered;
         // Loop zero follows the clamped endpoint by one callback. If a
         // callback spans multiple 60 Hz source frames, account for the

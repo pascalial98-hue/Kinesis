@@ -10,6 +10,18 @@ internal sealed partial class PhaseSearch
 
     private readonly record struct Preview(LegDescriptor Legs,Balance Body);
 
+    internal Side DashSide(PlantHint stance,Side fallback)
+    {
+        float Cost(Side side)
+        {
+            var clip=bank.Turns.Get(ActionKey.Dash,side).Clip;
+            var pose=Read(clip,2/60f);
+            return stance.Pose.Cost(pose.Legs)+stance.Body.Cost(pose.Body);
+        }
+        float left=Cost(Side.Left),right=Cost(Side.Right);
+        return Math.Abs(left-right)<.10f?fallback:left<right?Side.Left:Side.Right;
+    }
+
     private Preview Read(Clip source,float t)
     {
         void At(float time)

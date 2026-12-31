@@ -2,5 +2,7 @@
 *.bin binary
 *.cso binary
 *.gz binary
+*.idx binary
+*.lz2 binary
 *.png binary
 *.zip binary

@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -17,6 +16,9 @@ internal readonly record struct PerformanceTime(Node Node,int Serial,int Cycle,f
         !a.Aerial.Active && Serial==a.State.Serial && Node==a.State.Node);
     internal static PerformanceTime At(in AnimationFrame a)
     {
+        // The external 03 timeline owns all facial, prop, sound and VFX cues.
+        // Only its body cursor flows into the local pose mixer.
+        if(a.Input.Binding.Paw)return default;
         if(a.Aerial.Active)
         {
             if(a.Aerial.IsThunder)
@@ -66,6 +68,7 @@ internal sealed class Performance
     internal readonly Geometry[] Models;
     internal readonly Prop[] Actors;
     internal readonly KelubiGrip? Knife;
+    internal readonly RossiDagger? Dagger;
     internal readonly Mark[] Marks;
     internal readonly int MaximumDraws;
     internal readonly int End;
@@ -76,8 +79,7 @@ internal sealed class Performance
     {
         Knife=bank.Knife;
         End=bank.Theatre.Story.Frames-1;
-        using var raw=bank.Kit.Open("Performance.gz");
-        using var stream=new GZipStream(raw,CompressionMode.Decompress);
+        using var stream=bank.Kit.Open("Performance.gz");
         using var r=new BinaryReader(stream,Encoding.UTF8);
         int Number(int low=1,int high=1024)
         {
@@ -107,7 +109,8 @@ internal sealed class Performance
             return all;
         }
         HasStaff=bank.Staff!=null;HasThunder=bank.Thunder!=null;
-        Check(r.ReadUInt32()==(HasStaff?0x3330534bu:HasThunder?0x3530534bu:0x3130534bu));
+        bool dagger=bank.Kit.Rossi;
+        Check(r.ReadUInt32()==(dagger?0x3630534bu:HasStaff?0x3330534bu:HasThunder?0x3530534bu:0x3130534bu));
         Face=ArrayOf(128,()=>(Token(),Token()));
         Check(Face.All(b=>b.Name.StartsWith("j_f_",StringComparison.Ordinal)) &&
               Face.Select(b=>b.Name).Distinct().Count()==Face.Length);
@@ -171,8 +174,7 @@ internal sealed class Performance
             // Only this kit needs the launch, wake and landing masks.
             // Keep the original show archive (including all cues) intact.
             Check(Textures.Length==StormLight.Sheet);
-            using var source=bank.Kit.Open("Discharge.gz");
-            using var mask=new GZipStream(source,CompressionMode.Decompress);
+            using var mask=bank.Kit.Open("Discharge.gz");
             var sheet=new Skin("discharge",2048,2560,1,[],Blocks.Discharge);
             int total=0;
             for(int level=0;level<sheet.Levels;level++)total+=sheet.Bytes(level);
@@ -202,23 +204,51 @@ internal sealed class Performance
             return new Mark(tex,start,tint,keys);
         });
         Check(stream.ReadByte()==-1);
+        if(dagger)
+        {
+            Check(Actors.Length==1 && Actors[0].Mesh==0 && Models.Length==1 && Models[0].Name=="dagger" &&
+                Textures.Length==3 && Models[0].Texture==0 && Sounds.Length==2 &&
+                Curves.Length==2 && !Curves[0].Story && Curves[1].Story &&
+                Curves[0].Count==bank.Theatre.Intro.Frames && Curves[1].Count==End+1 &&
+                Marks.Length==6 && Marks.All(m=>m.Texture>0 && m.Start>=Actors[0].Start &&
+                    m.Start+2*(m.Keys.Length-1)<=Actors[0].Start+Actors[0].Keys.Length-1));
+            Dagger=new RossiDagger(bank,Actors[0]);
+        }
         MaximumDraws=Actors.Length*2+Marks.Length;
     }
 
+    // Rossi's 60 Hz story has three long, identical holds around the two acts.
+    // During those holds leave the whole partial to the game (including blink).
+    // Blend on the constant keys, keeping the authored acting at full strength.
+    private static float RossiFaceWeight(PerformanceTime t)
+    {
+        static float Ramp(float frames)
+        {
+            float u=Math.Clamp(frames/24f,0f,1f);
+            return u*u*(3-2*u);
+        }
+        float f=t.Frame;
+        if(!t.Loop)return Ramp(160-f);
+        return Math.Max(Ramp(Math.Min(f-456,1254-f)),Ramp(Math.Min(f-1686,2324-f)));
+    }
     internal bool SampleFace(PerformanceTime t,Span<PortraitKey> output)
     {
         if(!t.Valid || t.Aerial.Active || output.Length<Face.Length)return false;
+        float weight=Dagger==null?1:RossiFaceWeight(t);
+        if(weight<=0)return false;
         foreach(var s in Curves)
         {
             float f=t.Frame-s.Start;
             // The relaxed expression includes the endpoints of both clips.
-            if(s.Story!=t.Loop || (HasStaff||HasThunder?f<0 || f>s.Count-1:f<=0 || f>=s.Count-1))continue;
+            if(s.Story!=t.Loop || (HasStaff||HasThunder||Dagger!=null?f<0 || f>s.Count-1:f<=0 || f>=s.Count-1))continue;
             int a=Math.Min((int)f,s.Count-2),b=a*Face.Length;
             float w=f-a;
             for(int j=0;j<Face.Length;j++)
             {
                 var x=s.Keys[b+j];var y=s.Keys[b+j+Face.Length];
-                output[j]=new(Vector3.Lerp(x.P,y.P,w),Quaternion.Slerp(x.Q,y.Q,w));
+                Vector3 p=Vector3.Lerp(x.P,y.P,w);
+                Quaternion q=Quaternion.Slerp(x.Q,y.Q,w);
+                output[j]=weight==1?new(p,q):new(p*weight,Quaternion.Slerp(Quaternion.Identity,q,weight));
             }
             return true;
         }

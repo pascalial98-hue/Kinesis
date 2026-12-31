@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using static Kinesis.MotionMath;
@@ -28,8 +27,7 @@ internal sealed class StaffLibrary
 
     internal StaffLibrary(MotionKit kit,int stride)
     {
-        using var raw=kit.Open("Glide.gz");
-        using var input=new GZipStream(raw,CompressionMode.Decompress);
+        using var input=kit.Open("Glide.gz");
         using var reader=new BinaryReader(input);
         if(!reader.ReadBytes(4).AsSpan().SequenceEqual("GF01"u8))throw new InvalidDataException("Glide header");
         foreach(var side in Enum.GetValues<Side>())

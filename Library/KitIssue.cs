@@ -19,6 +19,7 @@ internal sealed record KitIssue(string Code,string Summary,string Advice,string 
             "K04"=>("套装准备超时，已取消切换","请稍后重试。若再次超时，请复制诊断信息，再到卫月重新加载插件。"),
             "K05"=>("未能确认装备编号，已取消自动切换","请在切图或拍照结束后手动选择套装，或输入 /kinesis auto。"),
             "K06"=>("卫月组件与动作接口不匹配，已暂停","请复制诊断信息反馈，并检查卫月和 Kinesis 是否有可用更新。"),
+            "K07"=>("动作资源准备失败","请检查本地磁盘空间和写入权限，再重试。"),
             _=>throw new ArgumentOutOfRangeException(nameof(code))
         };
         var text=new StringBuilder(512);

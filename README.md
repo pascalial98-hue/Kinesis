@@ -2,9 +2,11 @@
 
 # Kinesis · 律动
 
-为日常移动和站立待机换一套动作。输入 `/kinesis`，从左侧选择 **小刻 · Kelubi**、**洁尔佩塔 · Gilberta** 或 **庄方宜 · Zhuang Fangyi**。三套动作均包含移动、转向、跳跃与循环待机，角色外观保持原样。
+为日常移动和站立待机换一套动作。输入 `/kinesis`，从左侧选择 **小刻 · Kelubi**、**洁尔佩塔 · Gilberta**、**庄方宜 · Zhuang Fangyi** 或 **洛茜 · Rossi**。四套动作均包含移动、转向、跳跃与循环待机，角色外观保持原样。
 
-**国服 DX11 · Dalamud API 15 · 本机显示 · 中文界面**
+首次加载时，Kinesis 在后台将内置资源解压到 `%LOCALAPPDATA%\Kinesis\Assets`，请预留约 320 MB 的缓存空间。准备期间使用游戏原生动作。输入 `/kinesis` 可查看进度，关闭窗口不会打断解压。后续加载校验并复用缓存，资源全部随插件提供，无需另外安装解压软件。遇到 K07 可检查磁盘空间和目录权限，点击「重试」或复制诊断信息。
+
+**国服 DX11 · Dalamud API 15 · 默认本机显示 · 中文界面**
 
 ![庄方宜套装与化雷疾行开关](docs/zhuang.png)
 
@@ -20,9 +22,9 @@ https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/repo.json
 
 **从开发版切换**　先停用同名开发插件并关闭其自动加载，再装商店版。两版共用配置标识，请保留原有设置。旧版 SweetPie Motion 和对应的站立移动、抬爪待机模组也应停用。
 
-## 三套动作
+## 四套动作
 
-三套动作都会根据当前支撑脚衔接步行和慢跑。慢跑折返时，转向小跳也会跟随起跳前的步子调整落脚时机。这些调整自动生效，角色的实际移动速度不变。
+**洛茜**　选择第四张卡片或输入 `/kinesis kit 4`。持续步行或慢跑时偶尔会跳几步，套装内可单独关闭「轻快跳步」。站定后有旋刀待机演出。
 
 **庄方宜**　站定后展开投影，悬坐时会和小兽互动。地面连续疾跑约 3 秒后，角色在本机画面里化作雷光。快速折返时雷光延续，停步或结束疾跑时从雷光中跃出落地。右上角的「化雷疾行」默认开启，可单独关闭。化雷本身不追加移动输入。
 
@@ -38,6 +40,14 @@ https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/repo.json
 
 **道具**　法杖、罐头和刀具等随插件提供。可使用 Penumbra 默认合集时，Kinesis 会临时登记专用路径，由游戏绘制实体道具。结束或打断演出后撤销登记，不改变装备和合集设置。未安装 Penumbra 或临时加载失败时，插件会自行绘制。
 
+## Lightless 待机动作同步（实验）
+
+默认关闭。使用 Penumbra 个人合集和 Lightless Sync 时，在顶部开启「Lightless待机动作同步」，并开启套装内的待机演出。四套共用此开关。只同步待机，移动、乘杖和化雷仍在本机显示。
+
+- 支持与本机动作相同的 14 种体型。通过「变换姿势」选择站姿 01–06，男性高地之民使用 01–04。好友自己的角色种族不限。
+- 本机遵循「站立等待」，好友按游戏站姿播放，进度可能不同。开启后本机待机衔接可能出现短暂停顿或跳变。**从第二轮起，双方都没有待机特效和音效。**
+- 面板状态只反映本机情况。资源可能同步给多个配对方，关闭后对方仍可保留收到的文件。Penumbra 中的同步资源由插件管理，无需手动启用。
+
 ## 装备联动与宏
 
 输入 `/kinesis`，打开顶部「装备联动」。每条规则包含一组 FF14 装备套装编号和一套动作。输入 `1、3、8-12`，选择洁尔佩塔并保存，这七个编号就会共用一条规则。可编辑和删除已有规则。编号范围是 1 到 100，按角色分别保存。一个编号只能归属一条规则，遇到重复请先编辑原规则。
@@ -49,7 +59,8 @@ https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/repo.json
 | `/kinesis kit 1` | 小刻 |
 | `/kinesis kit 2` | 洁尔佩塔 |
 | `/kinesis kit 3` | 庄方宜 |
-| `/kinesis 洁尔佩塔` | 按角色名选择，也可以用 `kelubi`、`gilberta`、`zhuangfangyi` |
+| `/kinesis kit 4` | 洛茜 |
+| `/kinesis 洁尔佩塔` | 按角色名选择，也可以用 `kelubi`、`gilberta`、`zhuangfangyi`、`rossi` |
 | `/kinesis auto` | 立即应用当前装备的绑定 |
 | `/kinesis bind 1,3,8-12 2` | 新增一条绑定到洁尔佩塔的规则。宏内的编号之间不要加空格 |
 | `/kinesis unbind 8` | 只移除编号 8，保留同一规则中的其他编号 |
@@ -100,13 +111,14 @@ https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/repo.json
 | K04 套装准备超时 | 稍后重试。若仍然超时，请反馈并重新加载插件 |
 | K05 未确认装备编号 | 等切图或拍照结束后，手动选套装或输入 `/kinesis auto` |
 | K06 卫月组件与动作接口不匹配 | 请复制诊断信息反馈，检查卫月和 Kinesis 更新。无需手动替换卫月组件 |
+| K07 资源准备失败 | 检查本地磁盘空间和缓存目录权限，点击「重试」或复制诊断信息 |
 
 ## 兼容性
 
 - 支持 Midlander 系兼容骨架。14 种身体骨架已通过离线映射检查，实机验证以 0801 为主。0901、1101、1201、1501 使用原生动作。脚型、鞋底和自定义身形可能需要微调。
-- 无需安装外部动作模组、Customize+ 或 Penumbra。角色造型不随套装改变。面部骨骼不匹配时保留游戏表情。道具和小特效只在本机绘制。
+- 无需安装外部动作模组、Customize+ 或 Penumbra。角色造型不随套装改变。面部骨骼不匹配时保留游戏表情。待机同步需另行开启。
 - 日常地面移动可用。战斗、拔刀、骑乘、游泳、过场等状态交还游戏处理。地面 IK 另有国服客户端版本和冲突检测，检查未通过时跳过贴地。当前贴地适配版本为 `2026.11.25.0000.0000`。
-- 插件不提供跨客户端动画同步。启用惯性移动产生的位移按游戏正常移动处理。
+- 默认仅在本机显示。启用惯性移动产生的位移按游戏正常移动处理。
 
 ## Build and checks
 
@@ -117,6 +129,8 @@ Use PowerShell 7, .NET SDK 10, Windows x64 and a matching Dalamud CN API 15 deve
 ```powershell
 ./build.ps1
 ```
+
+If you change the compressed source assets or the packer, regenerate the bundle with `python Packaging/pack.py` (Python 3.11+ and NumPy). Players do not need Python.
 
 Pass `-Dalamud` and `-DotNet` to override the default SDK paths. The script builds the plugin, checks the compiled interface, runs isolated ImGui and WARP tests and exercises XAudio2 with silent buffers. It writes `artifacts/Kinesis.zip` without touching an installed plugin. Maintainers can use `-UpdateFeed` to prepare the versioned release entry. The project does not upload anything during a build.
 

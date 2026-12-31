@@ -14,8 +14,8 @@ On 2026-12-20 Kinesis added checks for compatible bodies, per-kit visual height 
 
 ## Media
 
-Kelubi (小刻), Gilberta (洁尔佩塔), Zhuang Fangyi (庄方宜) and related character artwork, source motion, performance audio and prop designs are from *Arknights: Endfield* (HYPERGRYPH and the respective rights holders). FINAL FANTASY XIV and its associated marks belong to SQUARE ENIX. The code licence does not grant rights to third-party material, including the media in all three runtime sets, the character art in the panel atlas and the corresponding previews. This fan project is unaffiliated with the original developers.
+Kelubi (小刻), Gilberta (洁尔佩塔), Zhuang Fangyi (庄方宜), Rossi (洛茜) and related character artwork, source motion, performance audio and prop designs are from *Arknights: Endfield* (HYPERGRYPH and the respective rights holders). FINAL FANTASY XIV and its associated marks belong to SQUARE ENIX. The code licence does not grant rights to third-party material, including the media in all four runtime sets, the character art in the panel atlas and the corresponding previews. This fan project is unaffiliated with the original developers.
 
-代码许可仅适用于代码。小刻、洁尔佩塔及庄方宜等相关素材与图像归各自权利人所有。本项目为非官方作品。
+代码许可仅适用于代码。小刻、洁尔佩塔、庄方宜及洛茜等相关素材与图像归各自权利人所有。本项目为非官方作品。
 
 Source and versioned releases are available at [pascalial98-hue/Kinesis](https://github.com/pascalial98-hue/Kinesis).

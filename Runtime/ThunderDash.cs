@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using static Kinesis.MotionMath;
 
 namespace Kinesis;
@@ -13,8 +12,7 @@ internal sealed class ThunderLibrary
     internal Clip this[Side side,ThunderMode mode]=>parts[(int)side,(int)mode-1];
     internal ThunderLibrary(MotionKit kit,int stride)
     {
-        using var raw=kit.Open("Thunder.gz");
-        using var gz=new GZipStream(raw,CompressionMode.Decompress);
+        using var gz=kit.Open("Thunder.gz");
         using var reader=new BinaryReader(gz);
         if(!reader.ReadBytes(4).AsSpan().SequenceEqual("ZT01"u8))throw new InvalidDataException("Thunder header");
         foreach(var side in Enum.GetValues<Side>())

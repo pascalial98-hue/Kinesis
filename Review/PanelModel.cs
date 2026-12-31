@@ -9,11 +9,13 @@ internal readonly record struct Slab(float X,float Y,float W,float H)
     internal Slab Shift(float dx,float dy)=>new(X+dx,Y+dy,W,H);
 }
 
-internal enum PanelTheme { Kelubi, Gilberta, Zhuang }
-internal readonly record struct PanelPrefs(bool Chosen,bool Enabled,bool Inertia,bool Idle,float Delay,int Volume,float Height=0,PanelTheme Theme=PanelTheme.Kelubi,bool Loading=false,bool ThunderEnabled=true)
+internal enum PanelTheme { Kelubi, Gilberta, Zhuang, Rossi }
+internal readonly record struct PanelPrefs(bool Chosen,bool Enabled,bool Inertia,bool Idle,float Delay,int Volume,float Height=0,PanelTheme Theme=PanelTheme.Kelubi,bool Loading=false,bool ThunderEnabled=true,bool SkipEnabled=true)
 {
     internal bool Gilberta=>Theme==PanelTheme.Gilberta;
     internal bool Zhuang=>Theme==PanelTheme.Zhuang;
+    internal bool Rossi=>Theme==PanelTheme.Rossi;
+    internal bool OptionEnabled=>Rossi?SkipEnabled:ThunderEnabled;
     internal bool TravelAudio=>Gilberta || Zhuang && ThunderEnabled;
     // Pausing hides the theme without discarding the last explicit selection.
     internal bool ShowTheme=>Enabled && Chosen;
@@ -22,7 +24,7 @@ internal readonly record struct NowPlaying(string Status,int Cycle,float Phase,b
     bool LayerMissing=false,bool FaceMissing=false);
 internal enum Zone
 {
-    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,PickGilberta,PickZhuang,Thunder,Gearsets,Minimize,Count
+    None,Close,Pick,Master,Drive,HeightDown,HeightTrack,HeightUp,HeightZero,Idle,DelayDown,DelayTrack,DelayUp,VolumeDown,VolumeTrack,VolumeUp,PickGilberta,PickZhuang,PickRossi,KitOption,Gearsets,Minimize,Count
 }
 
 // The gearset editor occupies the detail pane. Its hit targets are disjoint
@@ -66,7 +68,7 @@ internal sealed class GearsetPage
         Prev=>new(332,515,95,38),
         Next=>new(642,515,95,38),
         <FirstKit=>new(332,128+(id-FirstRow)*63,405,55),
-        _=>new(810,228+(id-FirstKit)*73,414,62)
+        _=>new(810,228+(id-FirstKit)*54,414,47)
     };
     internal bool Can(int id)=>id switch
     {
@@ -89,20 +91,20 @@ internal sealed class PanelModel
     internal const float MaxHeight=HeightTrim.LimitCm;
     internal const float TrackMin=546,TrackMax=848;
     internal const float Duration=.64f;
-    internal const int CardWidth=268,CardHeight=108,CardPitch=119;
-    internal static Slab Banner(int index)=>new(16,148+index*CardPitch,CardWidth,CardHeight);
+    internal const int CardWidth=268,CardHeight=82,CardPitch=93;
+    internal static Slab Banner(int index)=>new(16,140+index*CardPitch,CardWidth,CardHeight);
     private static readonly Slab[] Areas=[
         default,new(1195,0,65,52),Banner(0),
         new(153,540,131,44),new(770,125,454,73),
         new(902,207,40,42),new(942,207,132,42),new(1074,207,38,42),new(1184,207,36,42),
         new(770,271,454,83),
         new(787,396,42,38),new(829,396,336,38),new(1165,396,42,38),
-        new(787,471,42,38),new(829,471,336,38),new(1165,471,42,38),Banner(1),Banner(2),new(969,65,255,49),
+        new(787,471,42,38),new(829,471,336,38),new(1165,471,42,38),Banner(1),Banner(2),Banner(3),new(969,65,255,49),
         new(790,6,195,40),new(1138,0,55,52)];
     private readonly float[] over=new float[(int)Zone.Count];
     private bool inside;
     private PanelTheme theme;
-    internal float Thunder {get;private set;}
+    internal float KitOption {get;private set;}
     internal bool Closed {get;private set;}
     internal float Reveal {get;private set;}
     internal float Clock {get;private set;}
@@ -133,7 +135,7 @@ internal sealed class PanelModel
     internal void Open(PanelPrefs prefs)
     {
         Gearsets.Open=false;
-        inside=prefs.ShowTheme;theme=prefs.Theme;Thunder=prefs.ThunderEnabled?1:0;Reveal=inside?1:0;
+        inside=prefs.ShowTheme;theme=prefs.Theme;KitOption=prefs.OptionEnabled?1:0;Reveal=inside?1:0;
         Closed=false;Clock=0;Array.Clear(over);
         RestPointer();ParallaxX=ParallaxY=0;
         Master=prefs.Enabled?1:0;Drive=prefs.Inertia?1:0;Idle=prefs.Idle?1:0;
@@ -148,14 +150,15 @@ internal sealed class PanelModel
         if(Closed || z<=Zone.None || z>=Zone.Count)return false;
         // The system switch lives on the persistent rail, even during a theme change.
         if(z is Zone.Close or Zone.Master or Zone.Gearsets or Zone.Minimize)return true;
-        if(Gearsets.Open)return p.Enabled && !p.Loading && !Busy && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang;
+        if(Gearsets.Open)return p.Enabled && !p.Loading && !Busy && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang or Zone.PickRossi;
         if(!p.Enabled || p.Loading || Busy || inside!=p.ShowTheme || theme!=p.Theme)return false;
         if(z==Zone.Pick)return !inside || p.Theme!=PanelTheme.Kelubi;
+        if(z==Zone.PickRossi)return !inside || !p.Rossi;
         if(z==Zone.PickZhuang)return !inside || !p.Zhuang;
         if(z==Zone.PickGilberta)return !inside || !p.Gilberta;
         if(!inside)return false;
         if(z==Zone.Idle || z==Zone.Drive)return true;
-        if(z==Zone.Thunder)return p.Zhuang;
+        if(z==Zone.KitOption)return p.Zhuang || p.Rossi;
         if(z==Zone.HeightDown)return p.Height>-MaxHeight;
         if(z==Zone.HeightUp)return p.Height<MaxHeight;
         if(z==Zone.HeightZero)return p.Height!=0;
@@ -176,16 +179,18 @@ internal sealed class PanelModel
             case Zone.Pick:
             case Zone.PickGilberta:
             case Zone.PickZhuang:
+            case Zone.PickRossi:
                 Gearsets.Open=false;
                 inside=true;
                 var pick=z switch
                 {
                     Zone.PickGilberta=>PanelTheme.Gilberta,
                     Zone.PickZhuang=>PanelTheme.Zhuang,
+                    Zone.PickRossi=>PanelTheme.Rossi,
                     _=>PanelTheme.Kelubi
                 };
                 return p with {Chosen=true,Theme=pick};
-            case Zone.Thunder:return p with {ThunderEnabled=!p.ThunderEnabled};
+            case Zone.KitOption:return p.Rossi?p with {SkipEnabled=!p.SkipEnabled}:p with {ThunderEnabled=!p.ThunderEnabled};
             case Zone.Close:Closed=true;return p;
             case Zone.Master:
                 var next=p with {Enabled=!p.Enabled};
@@ -241,7 +246,7 @@ internal sealed class PanelModel
         }
         inside=p.ShowTheme;
         Reveal=Step(Reveal,inside,inside?1/Duration:1/.42f);
-        Thunder=Step(Thunder,p.ThunderEnabled,8);
+        KitOption=Step(KitOption,p.OptionEnabled,8);
         Master=Step(Master,p.Enabled,8);Drive=Step(Drive,p.Inertia,8);Idle=Step(Idle,p.Idle,8);
         for(int i=1;i<over.Length;i++)over[i]=Step(over[i],i==(int)hover&&Can(hover,p),9);
     }

@@ -156,6 +156,17 @@ public sealed unsafe partial class Plugin
         io.Fonts.AddFontDefault();
         Check(io.Fonts.Build(),"font atlas");
         io.Fonts.SetTexID(0,new ImTextureID((nint)1));
+        foreach(var phase in Enum.GetValues<PackStep>())
+        {
+            ImGui.NewFrame();
+            PackPanel.Draw(new(phase,62),null,"",phase!=PackStep.Unpack);
+            ImGui.Render();
+            Check(ImGui.GetDrawData().TotalVtxCount>36,"missing asset progress");
+        }
+        ImGui.NewFrame();
+        PackPanel.Draw(default,new("K07","动作资源准备失败","请检查磁盘空间。","test"),"复制诊断信息",true);
+        ImGui.Render();
+        Check(ImGui.GetDrawData().TotalVtxCount>36,"missing repair controls");
         config=JsonSerializer.Deserialize<Configuration>("""{"Kit":"sweetpie","Volume":50,"IdleSeconds":2.0,"Version":1}""",Host.Options)!;
         config.Normalize();
         Check(config.Kit=="kelubi" && !config.KitChosen && config.Volume==50 && config.IdleSeconds==2,"legacy defaults");
@@ -182,7 +193,7 @@ public sealed unsafe partial class Plugin
         Check(RulesVersion==0 && !config.KitChosen,"edits must be explicit");
         Tap(1110,477);
         Check(BoundKit(1)==Catalog.DefaultId && BoundKit(9)==Catalog.DefaultId && GearRules.Count==1,"save group");
-        Tap(662,95);Tap(907,411);
+        Tap(662,95);Tap(907,363);
         foreach(var text in new[]{"0","101","1000","12x","3-1","1,3",""})
         {
             Entry(text);Tap(1110,477);
@@ -190,7 +201,7 @@ public sealed unsafe partial class Plugin
         }
         Entry("100");Tap(1110,477);
         Check(BoundKit(100)==Catalog.ZhuangId && GearRules.Count==2,"last number");
-        Tap(443,153);Tap(907,327);Tap(1110,477);
+        Tap(443,153);Tap(907,309);Tap(1110,477);
         Check(BoundKit(8)==Catalog.GilbertaId && GearRules.Count==2,"reassign group");
         Tap(907,478);Check(BoundKit(8)!=null && page.Confirm,"confirm delete");Tap(907,478);
         Check(BoundKit(8)==null && GearRules.Count==1,"delete");
@@ -206,7 +217,7 @@ public sealed unsafe partial class Plugin
         Check(panel && !menu.Gearsets.Open && pi.Writes==0,"return to settings");
         Tap(218,562);Check(!config.Enabled && !config.KitChosen && pi.Writes==1,"master on library");
         Click(Zone.Gearsets);Check(page.Entry=="","unknown gearset fallback");
-        Entry("1");Tap(900,404);Tap(1110,477);Tap(1148,94);
+        Entry("1");Tap(900,360);Tap(1110,477);Tap(1148,94);
         Check(BoundKit(1)==Catalog.ZhuangId && !config.Enabled && !menu.Gearsets.Open && !config.KitChosen && !loadingKit,"binding while paused");
         CurrentGearset=8;
         Click(Zone.Pick);Check(!config.KitChosen && !config.Enabled && !menu.InKit && pi.Writes==1,"pick while paused");
@@ -259,25 +270,25 @@ public sealed unsafe partial class Plugin
         Check(menu.InKit && menu.Reveal==1 && !menu.Busy && config.HeightCm==-.1f &&
               config.Volume==49 && config.IdleSeconds==2.1f && config.Kit=="kelubi" && config.Enabled,"reopen");
         int beforeThird=pi.Writes;
-        Tap(139,260);Tap(143,380);Tap(271,497);Tap(1100,89);
+        Tap(139,228);Tap(143,320);Tap(271,413);Tap(271,504);Tap(1100,89);
         Check(!loadingKit && config.Kit=="kelubi" && config.Enabled && pi.Writes==beforeThird,"library margins or inactive switch");
-        Tap(175,402);
+        Tap(175,367);
         Check(loadingKit && requested==Catalog.ZhuangId && config.Kit=="kelubi","deferred third kit");
         FinishKit();WaitForTheme();
         Check(config.ThunderEnabled && config.HeightCm==0 && Presentation().Zhuang && !menu.Can(Zone.PickZhuang,Presentation()),"third active kit");
         Tap(1160,90);Check(!config.ThunderEnabled && config.Idle,"independent thunder toggle");
         Click(Zone.HeightDown);Click(Zone.HeightDown);Click(Zone.HeightDown);
         Click(Zone.Idle);Click(Zone.VolumeUp);Check(config.Volume==49,"muted audio unavailable");
-        Click(Zone.Thunder);Click(Zone.VolumeUp);Check(config.Volume==50 && !config.Idle,"dash-only audio");
-        Click(Zone.VolumeDown);Click(Zone.Idle);Click(Zone.Thunder);
+        Click(Zone.KitOption);Click(Zone.VolumeUp);Check(config.Volume==50 && !config.Idle,"dash-only audio");
+        Click(Zone.VolumeDown);Click(Zone.Idle);Click(Zone.KitOption);
         Click(Zone.Close);
         config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
         Check(Presentation().Zhuang && !config.ThunderEnabled && config.HeightCm==-.3f && menu.Reveal==1,"remember selected third kit");
         Click(Zone.Master);for(int i=0;i<39;i++)Frame();
-        Check(menu.Reveal==0 && !menu.Can(Zone.Thunder,Presentation()),"third kit did not pause");
+        Check(menu.Reveal==0 && !menu.Can(Zone.KitOption,Presentation()),"third kit did not pause");
         Click(Zone.Master);WaitForTheme();Click(Zone.Pick);FinishKit();WaitForTheme();
-        Check(config.HeightCm==-.1f && !menu.Can(Zone.Thunder,Presentation()) && config.KitHeightsCm[Catalog.ZhuangId]==-.3f,"third kit persistence");
-        Tap(175,321);Check(loadingKit && requested=="gilberta" && config.Kit=="kelubi","start deferred selection");
+        Check(config.HeightCm==-.1f && !menu.Can(Zone.KitOption,Presentation()) && config.KitHeightsCm[Catalog.ZhuangId]==-.3f,"third kit persistence");
+        Tap(175,274);Check(loadingKit && requested=="gilberta" && config.Kit=="kelubi","start deferred selection");
         Click(Zone.HeightUp);Check(config.HeightCm==-.1f,"changed controls before commit");
         Click(Zone.Master);Check(!config.Enabled && !loadingKit && config.Kit=="kelubi","cancel pending kit");
         Click(Zone.Master);WaitForTheme();
@@ -295,11 +306,36 @@ public sealed unsafe partial class Plugin
             "neutral after second kit");
         Click(Zone.Master);WaitForTheme();Click(Zone.Pick);FinishKit();WaitForTheme();
         Check(config.HeightCm==-.1f && config.Kit=="kelubi" && config.KitHeightsCm["gilberta"]==.2f,"independent trim");
+        Tap(169,461);Check(loadingKit && requested==Catalog.RossiId && config.Kit=="kelubi","fourth pick");
+        FinishKit();WaitForTheme();
+        Check(Presentation().Rossi && config.SkipEnabled && !menu.Can(Zone.PickRossi,Presentation()),"fourth kit active");
+        Tap(1160,90);Check(!config.SkipEnabled && !config.ThunderEnabled,"skip toggle coupled");
+        Click(Zone.HeightUp);
+        Click(Zone.Close);
+        config=JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!;config.Normalize();Open();Frame();Frame();
+        Check(Presentation().Rossi && !config.SkipEnabled && config.HeightCm==.1f && menu.Reveal==1,"fourth persistence");
+        Click(Zone.KitOption);Check(config.SkipEnabled && !config.ThunderEnabled,"independent skip setting");
+        Click(Zone.Gearsets);Entry("44");Tap(903,410);
+        Check(page.Target==Catalog.RossiId && menu.Gearsets.Open,"fourth gearset button");
+        Tap(1102,477);Check(BoundKit(44)==Catalog.RossiId,"fourth gearset save");
+        Click(Zone.PickZhuang);FinishKit();WaitForTheme();
+        Check(!page.Open && Presentation().Zhuang && !config.ThunderEnabled && config.HeightCm==-.3f,"state isolation");
+        Click(Zone.Pick);FinishKit();WaitForTheme();
+        Check(config.HeightCm==-.1f && config.KitHeightsCm[Catalog.RossiId]==.1f,"fourth height isolation");
+        Check(!config.ShareIdle03,"no implicit LL sharing");
+        Check(ShareTooltip.Contains("Lightless待机动作同步（实验）") && ShareTooltip.Contains("本机待机动作衔接") &&
+              ShareTooltip.Contains("从第二轮起，双方都没有待机特效和音效") && ShareTooltip.Contains("14 种体型") &&
+              ShareTooltip.Contains("高地之民男性 01–04") && !ShareTooltip.Contains("仅猫魅族"),"idle sync notice");
+        Tap(525,26);Check(config.ShareIdle03 && !menu.Gearsets.Open,"Lightless title toggles sync");
+        Tap(648,26);Check(!config.ShareIdle03 && menuAt==origin,"experimental badge toggles without moving");
+        Tap(680,26);Check(config.ShareIdle03 && !menu.Gearsets.Open && JsonSerializer.Deserialize<Configuration>(pi.Last,Host.Options)!.ShareIdle03,"LL toggle persistence");
+        Tap(680,26);Check(!config.ShareIdle03 && !menu.Gearsets.Open && config.Kit=="kelubi","LL toggle isolated");
         still=Presentation();writes=pi.Writes;
         CheckEdges(origin);
-        Click(Zone.Gearsets);Entry("24,37-40");Tap(907,327);
+        Click(Zone.Gearsets);Entry("24,37-40");Tap(907,309);
         var revision=RulesVersion;
         DragPointer(menuAt+new Vector2(570,25)*scale,menuAt+new Vector2(510,43)*scale);
+        Check(!config.ShareIdle03 && Vector2.Distance(menuAt,origin)>10,"dragging sync control must move panel only");
         var restored=menuAt;
         Click(Zone.Minimize);AwaitFold(true);
         var offset=new Vector2(20)*scale;

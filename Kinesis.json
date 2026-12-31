@@ -2,12 +2,12 @@
   "Author": "pascalial98-hue",
   "Name": "Kinesis · 律动",
   "InternalName": "Kinesis",
-  "AssemblyVersion": "0.4.0.10",
+  "AssemblyVersion": "0.5.0.0",
   "ApplicableVersion": "any",
   "DalamudApiLevel": 15,
   "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
-  "Punchline": "三套移动与待机动作，支持装备联动和宏切换。输入 /kinesis 打开。",
-  "Description": "输入 /kinesis 选择小刻、洁尔佩塔或庄方宜。连续疾跑约 3 秒，洁尔佩塔会乘杖飞行，庄方宜可化雷疾行。支持待机演出、集体动作模式（GPose）、装备套装联动和宏切换。输入 /kinesis help 查看指令。\n\n适用于 Midlander 系兼容骨架。动作仅在本机显示，无需外部动作模组、C+ 或 Penumbra。开启惯性移动后，非战斗收步和折返会短暂延续或延后移动输入，可在套装内关闭。请先停用同名开发版和旧动作控制器。\n\nUse /kinesis to select Kelubi, Gilberta or Zhuang Fangyi. Inertia affects movement timing outside combat. Chinese UI.",
+  "Punchline": "四套移动与待机动作，支持装备联动和宏切换。输入 /kinesis 打开。",
+  "Description": "输入 /kinesis 选择小刻、洁尔佩塔、庄方宜或洛茜。洛茜在持续步行和慢跑时偶尔会跳步。连续疾跑约 3 秒，洁尔佩塔会乘杖飞行，庄方宜可化雷疾行。支持待机演出、集体动作模式（GPose）、装备套装联动和宏切换。输入 /kinesis help 查看指令。\n\n适用于 Midlander 系兼容骨架。默认仅在本机显示，无需外部动作模组、C+ 或 Penumbra。首次加载会在后台解压，请预留约 320 MB 缓存空间。Lightless 待机动作同步（实验）支持本机动作适用的 14 种体型，男性高地之民请使用站姿 01–04，需 Penumbra 和 Lightless Sync。开启后本机待机动作衔接可能有瑕疵，从第二轮起双方都没有待机特效和音效。开启惯性移动后，非战斗收步和折返会短暂延续或延后移动输入，可在套装内关闭。请先停用同名开发版和旧动作控制器。\n\nUse /kinesis to select Kelubi, Gilberta, Zhuang Fangyi or Rossi. Inertia affects movement timing outside combat. Chinese UI.",
   "Tags": [
     "movement",
     "animation",
@@ -20,9 +20,11 @@
     "洁尔佩塔",
     "Gilberta",
     "庄方宜",
-    "ZhuangFangyi"
+    "ZhuangFangyi",
+    "洛茜",
+    "Rossi"
   ],
-  "Changelog": "0.4.0.10 · 优化三套动作在步行和慢跑之间的换脚衔接，修复慢跑切回步行时右脚偶尔连续落地两次的问题。慢跑折返的小跳落地更连贯，保留原有跑步节奏和移动速度。",
+  "Changelog": "0.5.0.0 · 新增第四套动作「洛茜」，步行和慢跑时会随机触发轻快跳步。四套动作支持 Lightless 待机动作同步（实验），默认关闭。开启后本机待机衔接可能有瑕疵，从第二轮起双方都没有待机特效和音效。内置资源采用 LZMA2 无损压缩，首次后台解压并显示进度，后续复用本地缓存。",
   "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
   "ImageUrls": [
     "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/store/zhuang.png",

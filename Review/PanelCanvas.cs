@@ -34,7 +34,7 @@ internal sealed class PanelCanvas:IPageCanvas
     internal static void Badge(Vector2 origin,Vector2 size,PanelPrefs prefs,float alpha,bool hot,bool alert)
     {
         var draw=ImGui.GetWindowDrawList();
-        uint accent=!prefs.ShowTheme?0xEEF0F1u:prefs.Zhuang?0x55EAC1u:prefs.Gilberta?0xFF5748u:0xFFD32Eu;
+        uint accent=!prefs.ShowTheme?0xEEF0F1u:prefs.Rossi?0xFF4855u:prefs.Zhuang?0x55EAC1u:prefs.Gilberta?0xFF5748u:0xFFD32Eu;
         float unit=Math.Min(size.X,size.Y)/54;
         float cut=unit*8;
         void Plate(float inset,uint color)

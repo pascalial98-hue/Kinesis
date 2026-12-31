@@ -27,12 +27,16 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly IGameInteropProvider interop;
     private readonly ISigScanner scanner;
     private readonly Configuration config;
-    private readonly KitPicker kits;
+    private KitPicker kits=null!;
+    private AssetStartup startup=null!;
+    private bool prepared,hidePreparation;
+    private long preparationStart;
+    private KitIssue? startupIssue;
     private MotionBank bank=>kits.Active.Bank;
     private readonly MotionProfile source=MotionProfile.Authored;
     private AnimationGraph graph=>kits.Active.Graph;
     private readonly PhaseBridge bridge=new();
-    private readonly LocalAnimation visual;
+    private LocalAnimation visual=null!;
     private readonly RideFootsteps rideSteps=new();
     private Performance show=>kits.Active.Show;
     private CuePlayer cues=>kits.Active.Cues;
@@ -59,12 +63,11 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         record=new(pi.GetPluginConfigDirectory());
         config=pi.GetPluginConfig() as Configuration ?? new Configuration();
         config.Normalize();
-        var kit=Catalog.Resolve(config.Kit);
-        kits=new(kit);
-        visual=new(bank,show,log);
+        share=new(new Idle03Pen(pi,log),static (root,slot,kit,body)=>Task.Run(()=>Idle03Files.Prepare(root,slot,kit,body)));
         if (!commands.AddHandler(Cmd,new CommandInfo(Command) {
             HelpMessage="打开律动设置。用 /kinesis kit 1 或 /kinesis 小刻 切换动作。输入 /kinesis help 查看装备联动与宏用法。" }))
             throw new InvalidOperationException("命令 /kinesis 已被占用");
+        BeginPreparation();
         framework.Update += Update;
         LoadPlate(textures);
         pi.UiBuilder.DisableUserUiHide=true;
@@ -72,7 +75,36 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         pi.UiBuilder.Draw += Draw;
         pi.UiBuilder.OpenMainUi += Open;
         pi.UiBuilder.OpenConfigUi += Open;
-        log.Information($"Kinesis {typeof(Plugin).Assembly.GetName().Version} loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}.");
+    }
+
+    private void BeginPreparation()
+    {
+        startup?.Dispose();
+        preparationStart=Environment.TickCount64;
+        startupIssue=null;hidePreparation=false;
+        startup=new(Catalog.Resolve(config.Kit));
+    }
+
+    private void CompletePreparation()
+    {
+        if(startupIssue!=null || !startup.Done)return;
+        var kit=Catalog.Resolve(config.Kit);
+        try
+        {
+            var ready=startup.Result;
+            kits=ready.Kits;
+            visual=new(bank,show,log);
+            prepared=true;
+            log.Information($"Kinesis {typeof(Plugin).Assembly.GetName().Version} loaded. Built-in={kit.Id}, idle={config.Idle}, delay={config.IdleSeconds:F1}s, ground={config.Advance}, face={show.Face.Length}, meshes={show.Models.Length}, audio={show.Sounds.Length}. cache={(ready.Pack.Reused?"warm":"rebuilt")} {Environment.TickCount64-preparationStart} ms");
+        }
+        catch(Exception e)
+        {
+            startupIssue=KitIssue.Create("K07",e,typeof(IFramework).Assembly.GetName().Version,
+                kit,null,false,false,Environment.TickCount64-preparationStart,"startup",
+                startup.Progress.Step.ToString(),default,default);
+            log.Error(e,"Kinesis asset preparation failed. Native movement retained.");
+            hidePreparation=false;
+        }
     }
 
     // Read only the active gameplay view. A cutscene, alternate camera
@@ -117,6 +149,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     private void Release(string why,bool modelChanged=false)
     {
+        shareGate.PauseCountdown();
         if(current.Aerial.IsThunder)
             log.Information($"Kinesis thunder release, session={current.Aerial.Serial}, age={current.Aerial.Age:F3}, reason={why}, held={veil.Owner.Valid}.");
         rideSteps.Clear();
@@ -125,7 +158,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         state=why;current=default;StopShow();
         if(modelChanged){activeFoot=null;owner=draw=skel=0;entity=0;activeBody=0;}
     }
-    private bool loadingKit=>!failed && kits.Busy;
+    private bool loadingKit=>!prepared || !failed && kits.Busy;
     private KitIssue? issue,equipmentIssue;
     private MotionKit? requestTarget;
     private long requestStarted;
@@ -193,6 +226,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private void Update(IFramework fw)
     {
         if(disposed || failed) return;
+        if(!prepared){CompletePreparation();return;}
         nint ikLocal=0;
         try
         {
@@ -211,6 +245,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 CheckKitTimeout(Environment.TickCount64);
             }
             updateStep="conditions";
+            UpdateIdle03(c,logged,photo,loading || cutscene);
             if(!config.Enabled) { EndPhoto();if(state!="已暂停") Release("已暂停",true); return; }
             if(Environment.TickCount64>=nextCheck)
             {
@@ -267,7 +302,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 if(jumping || live.Jump.Known || current.State.InAir)ikLocal=0;
             }
             if(!bridge.TryMotion(live,jumping,jumpEnabled,speed,dt,out var binding,out var cue,
-                coveredThunder:Covered(c,model,false)))
+                coveredThunder:Covered(c,model,false),pendingIdle03:share.Mounted && shareGate.Awaiting &&
+                    !inTransition && Environment.TickCount64-poseRequested is >=0 and <=180))
             {Release(live.NativeStrafe?"原生横移":live.Blocked?"其他动作":"等待地面步态");return;}
             if(binding.Paw){Release("使用原生站姿");return;}
             var controls=ReadStrideKey(jumpEnabled);
@@ -275,6 +311,8 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             bool pressedJump=controls.Jump;
             if(pressedJump || controls.AutoRun)DropGround();
             if(input==StrideKey.Other){Release("跳跃或复合转向");return;}
+            if(share.Mounted)
+                binding=PlayIdle03(c,live,dt,speed,inTransition || pressedJump || controls.AutoRun || input!=StrideKey.None,binding);
             bool driveInput=drive.Accepts(input,live.NativeStrafe);
             if(!driveInput)DropGround();
             if(!visual.Start(interop,scanner)){Release("保持游戏原动作");return;}
@@ -322,6 +360,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         catch(Exception e)
         {
             failed=true;
+            share.Close();
             ReportIssue(e is MissingMemberException or TypeLoadException?"K06":"K01",e);
             CancelChoice();
             log.Error(e,"Kinesis paused after a local read or pose failure.");
@@ -338,10 +377,16 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     {
         if(frame.Aerial.IsThunder)return frame.Aerial.Exiting?"化雷 · 落地":frame.Aerial.Age<ThunderClock.Vanish?"化雷 · 起势":"化雷疾行";
         if(frame.Aerial.Active)return frame.Aerial.Exiting?"离杖落地":frame.Aerial.Age<.42f?"乘杖起飞":"法杖飞行";
+        if(frame.Tree.Skip.Active)return frame.State.Gait==Gait.Walk?"步行 · 跳步":"慢跑 · 跳步";
         if(bank.Kit.Rest==RestStyle.Repose)
         {
             if(frame.State.Node==Node.PawIntro)return "放松起势";
             if(frame.State.Node==Node.PawHold)return "放松站立";
+            if(bank.Kit.Rossi && frame.State.Node==Node.Story)return (frame.Tree.Action.Seconds*60) switch
+            {
+                >=480 and <1230=>"旋刀",>=1710 and <2300=>"待机演出 02",
+                _=>"放松待机"
+            };
             if(bank.Kit.Thunder && frame.State.Node==Node.Story)return (frame.Tree.Action.Seconds*60) switch
             {
                 >=540 and <1904=>"天师仪 · 投影",>=2444 and <4289=>"抱小兽 · 悬坐",
@@ -390,17 +435,44 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     }
     private void Command(string _,string args)
     {
+        if(!prepared)
+        {
+            var cmd=KitCommand.Parse(args);
+            if(cmd.Action==KitAction.Panel)
+            {
+                if(panel){ClosePanel();hidePreparation=true;}
+                else{hidePreparation=false;Open();}
+            }
+            else if(cmd.Action is KitAction.On or KitAction.Off)
+            {
+                config.Enabled=cmd.Action==KitAction.On;
+                pi.SavePluginConfig(config);
+            }
+            else chat.Print(startupIssue==null?$"律动 | 正在准备动作资源 {startup.Progress.Percent}%，请稍后重试。":"律动 | 资源准备失败，输入 /kinesis 重试。");
+            return;
+        }
+        if(Idle03Command(args))return;
         ExecuteKitCommand(KitCommand.Parse(args));
     }
 
     public void Dispose()
     {
-        disposed=true;kits.Cancel();ClosePanel();
+        disposed=true;ClosePanel();
         framework.Update-=Update;
+        EndIdle03();
         commands.RemoveHandler(Cmd);
         pi.UiBuilder.Draw-=Draw;
         pi.UiBuilder.OpenMainUi-=Open;pi.UiBuilder.OpenConfigUi-=Open;
-        rideSteps.Dispose();StopGround();record.Close();visual.Dispose();
-        DisposeShow();
+        record.Close();
+        try
+        {
+            if(prepared)
+            {
+                kits.Cancel();
+                rideSteps.Dispose();StopGround();visual.Dispose();
+                DisposeShow();
+            }
+        }
+        finally{startup.Dispose();}
     }
 }

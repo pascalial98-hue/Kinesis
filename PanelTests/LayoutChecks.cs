@@ -38,15 +38,17 @@ internal sealed class LayoutChecks:IPageCanvas
                 "master control moved away from its sidebar hit area");
             if(src==Sheet.MasterOff)master++;
         }
-        if(src==Sheet.Chosen || src==Sheet.CourierBadge || src==Sheet.JadeBadge)badge=true;
+        if(src==Sheet.Chosen || src==Sheet.CourierBadge || src==Sheet.JadeBadge || src==Sheet.RedBadge)badge=true;
         if(src==Sheet.PauseHint)paused=true;
         if(src==Sheet.PickHint)pick=true;
         if(src==Sheet.Thumbnail)lit=dst==PanelArt.TileArt;
+        if(src==Sheet.RedCard)lit=dst==PanelArt.RossiTile;
         if(src==Sheet.JadeCard)lit=dst==PanelArt.ZhuangTile;
         if(src==Sheet.CourierCard)lit=dst==PanelArt.GilbertaTile;
         if(src.X==Sheet.Jade.X && src.Y==Sheet.Jade.Y || src.X==Sheet.Paper.X && src.Y==Sheet.Paper.Y || src.X==Sheet.Courier.X && src.Y==Sheet.Courier.Y)portrait=true;
-        if(Contains(Sheet.KelubiHero,src) || Contains(Sheet.CourierHero,src) || Contains(Sheet.JadeHero,src))portrait=true;
-        if(Math.Abs(src.X-Sheet.JadeSign.X)<.01f && Math.Abs(src.Y-Sheet.JadeSign.Y)<.01f ||
+        if(Contains(Sheet.KelubiHero,src) || Contains(Sheet.CourierHero,src) || Contains(Sheet.JadeHero,src) || Contains(Sheet.RedHero,src))portrait=true;
+        if(Math.Abs(src.X-Sheet.RedSign.X)<.01f && Math.Abs(src.Y-Sheet.RedSign.Y)<.01f ||
+            Math.Abs(src.X-Sheet.JadeSign.X)<.01f && Math.Abs(src.Y-Sheet.JadeSign.Y)<.01f ||
             Math.Abs(src.X-Sheet.Sign.X)<.01f && Math.Abs(src.Y-Sheet.Sign.Y)<.01f ||
             Math.Abs(src.X-Sheet.CourierSign.X)<.01f && Math.Abs(src.Y-Sheet.CourierSign.Y)<.01f)sign=true;
     }
@@ -57,7 +59,7 @@ internal sealed class LayoutChecks:IPageCanvas
         var menu=new PanelModel();
         var quads=new List<Quad>();
         var art=new PanelArt(new LayoutChecks{frame=quads});
-        var hero=theme switch {PanelTheme.Gilberta=>Sheet.CourierHero,PanelTheme.Zhuang=>Sheet.JadeHero,_=>Sheet.KelubiHero};
+        var hero=theme switch {PanelTheme.Rossi=>Sheet.RedHero,PanelTheme.Gilberta=>Sheet.CourierHero,PanelTheme.Zhuang=>Sheet.JadeHero,_=>Sheet.KelubiHero};
         int peak=0;
         void Paint()
         {
@@ -85,7 +87,7 @@ internal sealed class LayoutChecks:IPageCanvas
             return center;
         }
         static bool Control(Quad q)=>q.Src==Sheet.Thumb || q.Src==Sheet.Reset || q.Src==Sheet.Plus ||
-            q.Src==Sheet.Minus || q.Src==Sheet.Knob || q.Src==Sheet.CourierKnob || q.Src==Sheet.JadeKnob ||
+            q.Src==Sheet.Minus || q.Src==Sheet.Knob || q.Src==Sheet.CourierKnob || q.Src==Sheet.JadeKnob || q.Src==Sheet.RedKnob ||
             q.Src==Sheet.Live || q.Src==Sheet.MasterOn || q.Src is {W:20,H:24};
         static bool Dots(Quad q)=>Contains(Sheet.Dots,q.Src);
 
@@ -169,9 +171,10 @@ internal sealed class LayoutChecks:IPageCanvas
         var first=PanelModel.Banner(0);
         var second=PanelModel.Banner(1);
         var third=PanelModel.Banner(2);
+        var fourth=PanelModel.Banner(3);
         Check(first==PanelModel.Bounds(Zone.Pick) && second==PanelModel.Bounds(Zone.PickGilberta) && third==PanelModel.Bounds(Zone.PickZhuang) &&
-            first.Bottom<second.Y && second.Bottom<third.Y && third.Bottom<PanelModel.Bounds(Zone.Master).Y &&
-            first.W==second.W && second.W==third.W && third.Right<=PanelModel.Rail,
+            first.Bottom<second.Y && second.Bottom<third.Y && third.Bottom<fourth.Y && fourth.Bottom<PanelModel.Bounds(Zone.Master).Y &&
+            first.W==second.W && second.W==third.W && fourth==PanelModel.Bounds(Zone.PickRossi) && third.W==fourth.W && fourth.Right<=PanelModel.Rail,
             "Banner spacing or position");
         for(var z=Zone.Close;z<Zone.Count;z++)
         {
@@ -207,11 +210,11 @@ internal sealed class LayoutChecks:IPageCanvas
         }
         foreach(char ch in "装备联动编号当前暂无仅角色选择绑定小刻洁尔佩塔庄方宜解除未请先登录切换时自动切换动作套装已暂停启用后生效宏命令/kinesiskit返回设置规则添加编辑删除确认输入至例在上一下页其他保存+,.-")
             Check(Sheet.Symbols.Contains(ch),"gearset glyph "+ch);
-        foreach(char ch in "庄方宜化雷疾行天师仪投影抱小兽悬坐驻足回望离杖落地乘杖起飞法杖飞行放松起势放松站立待机演出回眸闭目套装加载失败切换集体动作暂停等待")
+        foreach(char ch in "洛茜步行跳步轻快旋刀反应驻足环顾庄方宜化雷疾行天师仪投影抱小兽悬坐驻足回望离杖落地乘杖起飞法杖飞行放松起势放松站立待机演出回眸闭目套装加载失败切换集体动作暂停等待")
             Check(Sheet.Symbols.Contains(ch),"missing glyph "+ch);
         var inspect=new LayoutChecks();
         var art=new PanelArt(inspect);
-        foreach(var which in new[]{Zone.Pick,Zone.PickGilberta,Zone.PickZhuang})
+        foreach(var which in new[]{Zone.Pick,Zone.PickGilberta,Zone.PickZhuang,Zone.PickRossi})
         foreach(int rate in new[]{15,30,60,90,144,240})
         {
             var menu=new PanelModel();

@@ -14,11 +14,11 @@ internal sealed class PropBatch
     {
         indices=[0];Models=[StaffArchive.Model];Paths=StaffArchive.Paths;Poses=new PropMount[1];
     }
-    private PropBatch(int start,int end,int[] meshes)
+    private PropBatch(int start,int end,int[] meshes,bool dagger)
     {
         Start=start;End=end;indices=meshes;
-        Models=meshes.Select(i=>PropArchive.Models[i]).ToArray();
-        Paths=PropArchive.Dependencies(meshes);
+        Models=dagger?[PropArchive.DaggerPaths[0]]:meshes.Select(i=>PropArchive.Models[i]).ToArray();
+        Paths=dagger?PropArchive.DaggerPaths:PropArchive.Dependencies(meshes);
         Poses=new PropMount[meshes.Length];
     }
     internal bool Contains(in PerformanceTime t)=>t.Loop && t.Frame>=Start && t.Frame<End;
@@ -45,7 +45,7 @@ internal sealed class PropBatch
                         if(show.Models[i].Name.StartsWith("cap",StringComparison.Ordinal))meshes.Add(i);
                 end=Math.Max(end,prop.Start+prop.Keys.Length-1);
             }
-            windows.Add(new(start,end,meshes.ToArray()));
+            windows.Add(new(start,end,meshes.ToArray(),show.Dagger!=null));
         }
         return windows.ToArray();
     }

@@ -8,10 +8,17 @@ namespace Kinesis;
 // both the first contact and the graph's original release deadline.
 // The linear section has 130 ms velocity ramps. At the largest delay
 // the sample still advances at 63% of the take rate, never backwards.
-internal readonly record struct StepTiming(float Delay,float Start)
+internal readonly record struct StepTiming(float Delay,float Start,float Recovery=0)
 {
     internal float Sample(float seconds)
     {
+        if(Recovery>0)
+        {
+            // A rolling launch can start on a compressed pose. Load it
+            // progressively, then pay back the delay before the loop.
+            float v=1-Unit(seconds/Start);
+            return seconds-Delay*(1-v*v)*(1-Ease((seconds-Start)/Recovery));
+        }
         if(Delay<=0 || seconds<=Start)return seconds;
         const float width=.88f,ramp=.13f;
         float x=seconds-Start;

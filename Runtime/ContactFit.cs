@@ -19,9 +19,11 @@ internal sealed partial class ContactFit
     }
     private readonly Leg[] legs = new Leg[2];
     private readonly int waist, pelvis;
+    private readonly bool rossi;
 
     internal ContactFit(MotionBank bank)
     {
+        rossi=bank.Kit.Rossi;
         int J(int n)
         {
             var i = Array.FindIndex(bank.Joints, x => x.Index == n);
@@ -261,7 +263,10 @@ internal sealed partial class ContactFit
             if(frame.Age>=.067f || !frame.Adaptive || frame.Tree.Sources.Entry.Moving)exitLift=default;
             else liftHint=Vector2.Max(liftHint,exitLift*(1-Ease(frame.Age/.067f)));
         }
-        float load=walk?1:impact?frame.Warp.Impact:0;
+        // A walk normally keeps at least one foot planted. During a skip
+        // let the retargeted sole clearance drive release, including at
+        // blended edges. The normal floor projection still prevents sinking.
+        float load=walk?1-frame.Tree.Skip.Weight():impact?frame.Warp.Impact:0;
         float settle=load*Math.Clamp(support.Height-.00125f,0,.018f);
         if(frame.State.Node==Node.Land && frame.Age<.086f)
         {
@@ -395,6 +400,14 @@ internal sealed partial class ContactFit
                     grip=roll*(1-Ease((gap-max)/(max*.98f)))*(1-Ease((turn-.85f)/.94f));
                     if(gap>max*2 || turn>1.80f)
                     {pin.Retired=true;pin.Locked=false;grip=0;}
+                    // Let the ankle roll into the first recovery step
+                    // rather than waiting for the toe to clear the floor.
+                    if(rossi && frame.State.Node==Node.Land && frame.State.Gait!=Gait.Idle)
+                    {
+                        float push=frame.State.Gait switch
+                        {Gait.Sprint=>.17f,Gait.Run=>.215f,_=>.31f};
+                        grip*=1-Ease((frame.Age-push)/.095f);
+                    }
                     correction=Limit(miss,max)*grip;
                 }
                 var reach=surface.Sole-p[waist].Offset;

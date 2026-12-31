@@ -15,14 +15,16 @@ public sealed unsafe partial class Plugin
     private int audioErrors;
     private PropSession? propSession;
     private PropHost? propHost;
-    private Settings PlaybackOptions()=>config.Options() with {ThunderEnabled=config.ThunderEnabled && !graphicsFailure};
+    private Settings PlaybackOptions()=>config.Options() with
+    {AutoPaw=config.Idle && (inPhoto || !share.Mounted),
+     ThunderEnabled=config.ThunderEnabled && !graphicsFailure};
     private void UpdateSceneProps(in AnimationFrame frame)
     {
         if(show.HasThunder){UpdateVeil(frame);return;}
         if(!frame.Active || !config.Enabled || frame.Input.Jump.Known){propSession?.Stop();return;}
         bool warm=show.HasStaff && !frame.Aerial.Active && frame.Input.Binding.Gait==Gait.Sprint &&
             frame.Motion.MovingFor>=1 && frame.State.Node==Node.Stride && !frame.Input.Travel.Stop;
-        bool idle=bank.Kit==Catalog.First && config.Idle && frame.State.Node==Node.Story &&
+        bool idle=!frame.Input.Binding.Paw && (bank.Kit==Catalog.First || show.Dagger!=null) && config.Idle && frame.State.Node==Node.Story &&
             frame.State.Group==Branch.Performance && frame.Input.Input==StrideKey.None &&
             !frame.Input.AutoRun && !frame.Motion.Moving;
         if(!warm && !idle && !(frame.Aerial.Active && frame.Aerial.Opacity>.002f))
@@ -88,6 +90,11 @@ public sealed unsafe partial class Plugin
 
     private void UpdateShow(in AnimationFrame frame)
     {
+        if(frame.Input.Binding.Paw)
+        {
+            if(lastScene!=0 || loggedSession!=0)StopShow();
+            return;
+        }
         UpdateSceneProps(frame);
         bool flying=frame.Aerial.Active;
         if(!config.Enabled || frame.Input.Jump.Known ||

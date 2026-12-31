@@ -34,12 +34,21 @@ public sealed unsafe partial class Plugin
         return new(state,cycle,phase,
             config.Enabled && !failed && !other &&
             (visual.RecentRig || current.Aerial.IsThunder && visual.PerformancePose().Time.Matches(current)),
-            silent,graphicsFailure,story&&!visual.FaceReady);
+            silent,graphicsFailure,story&&!current.Input.Binding.Paw&&!visual.FaceReady);
     }
 
     private void Draw()
     {
         if(disposed)return;
+        if(!prepared)
+        {
+            if(gui.GameUiHidden || !panel && (hidePreparation || startupIssue==null && Environment.TickCount64-preparationStart<500))return;
+            var action=PackPanel.Draw(startup.Progress, startupIssue, startupIssue==null?"":CopyLabel(startupIssue),panel);
+            if(action==PackAction.Close){hidePreparation=true;ClosePanel();}
+            else if(action==PackAction.Retry)BeginPreparation();
+            else if(action==PackAction.Copy && startupIssue is {} error)CopyReport(error);
+            return;
+        }
         if(config.Enabled && !failed && !other && (config.Idle || current.Aerial.Active || (show.HasStaff || show.HasThunder) && gpu==null))DrawStage();
         if(!panel)return;
         if(gui.GameUiHidden){FlushChoice();return;}
@@ -76,8 +85,14 @@ public sealed unsafe partial class Plugin
                     if(ImGui.Button(CopyLabel(report)+"###KinesisReportBasic"))CopyReport(report);
                 }
                 ImGui.TextUnformatted(before.Enabled?"主题资源暂不可用":"已暂停 · 主题资源暂不可用");
-                bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle,thunder=before.ThunderEnabled;
+                bool enabled=config.Enabled,drive=config.InertialTravel,idle=config.Idle,thunder=before.ThunderEnabled,skip=before.SkipEnabled;
                 ImGui.Checkbox("全局开关",ref enabled);
+                if(ImGui.Checkbox(ShareName,ref config.ShareIdle03))Save();
+                if(ImGui.IsItemHovered())ImGui.SetTooltip(ShareTooltip);
+                ImGui.TextUnformatted(ShareScope);
+                ImGui.TextUnformatted(ShareJoinWarning);
+                ImGui.TextUnformatted(ShareLoopWarning);
+                if(config.ShareIdle03)ImGui.TextUnformatted(ShareLabel+" · 可能同步给多个配对方");
                 var next=before with {Enabled=enabled};
                 if(ImGui.CollapsingHeader("装备联动"))
                 {
@@ -110,7 +125,7 @@ public sealed unsafe partial class Plugin
                     }
                     Action(GearsetPage.Save,"保存规则");
                     Action(GearsetPage.Clear,page.Confirm?"确认删除":"删除规则");
-                    ImGui.TextUnformatted("宏命令  /kinesis kit 1   ·   2   ·   3");
+                    ImGui.TextUnformatted("宏命令  /kinesis kit 1   ·   2   ·   3   ·   4");
                 }
                 else if(menu.Gearsets.Open)menu.Gearsets.Toggle();
                 if(enabled && !before.Loading && !failed)
@@ -121,6 +136,8 @@ public sealed unsafe partial class Plugin
                         next=next with {Chosen=true,Theme=PanelTheme.Gilberta};
                     if((!before.Chosen || !before.Zhuang) && ImGui.Button("选择庄方宜"))
                         next=next with {Chosen=true,Theme=PanelTheme.Zhuang};
+                    if((!before.Chosen || !before.Rossi) && ImGui.Button("选择洛茜"))
+                        next=next with {Chosen=true,Theme=PanelTheme.Rossi};
                 }
                 if(!next.ShowTheme || before.Loading || next!=before)
                 {
@@ -138,6 +155,7 @@ public sealed unsafe partial class Plugin
                 try
                 {
                     if(before.Zhuang)ImGui.Checkbox("化雷疾行 · 连续疾跑 3 秒后触发",ref thunder);
+                    if(before.Rossi)ImGui.Checkbox("轻快跳步 · 步行和慢跑时随机触发",ref skip);
                     ImGui.Checkbox("惯性移动",ref drive);
                     ImGui.SliderFloat("高度微调",ref height,-HeightTrim.LimitCm,HeightTrim.LimitCm,"%.1f cm");
                     if(ImGui.Button("高度归零"))height=0;
@@ -149,7 +167,7 @@ public sealed unsafe partial class Plugin
                     if(idle || before.Gilberta || before.Zhuang && thunder)ImGui.SliderInt(before.Gilberta?"飞行音量":"演出音量",ref volume,0,100,"%d%%");
                 }
                 finally{ImGui.EndDisabled();}
-                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height),before.Theme,false,thunder),ImGui.IsAnyItemActive());
+                Accept(before,new(before.Chosen,enabled,drive,idle,Math.Clamp(delay,1,15),Math.Clamp(volume,0,100),HeightTrim.Clamp(height),before.Theme,false,thunder,skip),ImGui.IsAnyItemActive());
                 ImGui.TextUnformatted(Activity().Status);
             }
         }

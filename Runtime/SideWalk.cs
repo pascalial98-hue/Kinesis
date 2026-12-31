@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 using System.Reflection;
 using static Kinesis.MotionMath;
@@ -14,9 +13,7 @@ internal sealed class SideWalk
     internal readonly float Metres;
     internal SideWalk(MotionBank bank,ShoulderFit? shoulders)
     {
-        using var data=bank.Kit.Open("SideWalk.gz")
-            ?? throw new InvalidDataException("Missing embedded SideWalk");
-        using var input=new GZipStream(data,CompressionMode.Decompress);
+        using var input=bank.Kit.Open("SideWalk.gz");
         using var r=new BinaryReader(input);
         if(!r.ReadBytes(4).AsSpan().SequenceEqual("SW01"u8))throw new InvalidDataException("Walk format");
         Metres=r.ReadSingle();

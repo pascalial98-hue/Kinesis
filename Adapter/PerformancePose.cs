@@ -84,11 +84,13 @@ internal sealed unsafe partial class LocalAnimation
         if(!(left.LengthSquared()<64 && right.LengthSquared()<64))return default;
         var root=Matrix4x4.CreateScale(scale)*Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(q))*Matrix4x4.CreateTranslation(pos);
         var result=StagePose.ForBody(t,root,left,right,Stopwatch.GetTimestamp(),ratio,trim);
-        if(bank.Knife is {} knife && t.Loop && t.Frame>=KelubiGrip.First-KelubiGrip.Lead && t.Frame<KelubiGrip.Free && ratio>0)
+        int middle=bank.Knife is {} knife && t.Frame>=KelubiGrip.First-KelubiGrip.Lead && t.Frame<KelubiGrip.Free
+            ?knife.Middle:face.Dagger is {} dagger && dagger.Near(t.Frame)?dagger.Middle:-1;
+        if(middle>=0 && t.Loop && ratio>0)
         {
             var turn=data[rightWrist].Rotation;
             Quaternion palm=new(turn.X,turn.Y,turn.Z,turn.W);
-            int finger=indices[knife.Middle];
+            int finger=indices[middle];
             float size=finger>0 && finger<pose->ModelPose.Length
                 ?KelubiGrip.HandScale(Vector3.Distance(Read(finger),right)/ratio):1;
             if(palm.LengthSquared() is >.9f and <1.1f)

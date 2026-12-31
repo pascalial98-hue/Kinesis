@@ -239,6 +239,9 @@ internal static unsafe partial class Program
     public static void Main(string[] args)
     {
         folder=Path.GetFullPath(args[0]);Directory.CreateDirectory(folder);
+        using var pack=new AssetPack(Path.Combine(AppContext.BaseDirectory,"AssetTestCache"));
+        pack.Prepare(default,_=>{});
+        pack.Activate();
         Performance data=new(new MotionBank());
         ID3D11Device* local=null;ID3D11DeviceContext* dx=null;
         Marshal.ThrowExceptionForHR(DirectX.D3D11CreateDevice(null,D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP,default,0,null,0,7,&local,null,&dx));

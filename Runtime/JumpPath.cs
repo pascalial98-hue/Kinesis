@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Reflection;
 using static Kinesis.MotionMath;
 
@@ -19,14 +18,14 @@ internal readonly record struct JumpSignal(AirCue Cue,float Seconds)
 // in the per-frame sampler.
 internal sealed class JumpLibrary
 {
+    internal readonly bool Rossi;
     private readonly Clip[,] launches=new Clip[4,2];
     private readonly Clip[] falls=new Clip[2];
     private readonly Clip[,,] landings=new Clip[2,4,2];
     internal JumpLibrary(MotionKit kit,int joints)
     {
-        using var raw=kit.Open("Jump51.gz")
-            ??throw new FileNotFoundException("Jump51.gz");
-        using var data=new GZipStream(raw,CompressionMode.Decompress);
+        Rossi=kit.Rossi;
+        using var data=kit.Open("Jump51.gz");
         using var r=new BinaryReader(data);
         if(!r.ReadBytes(4).AsSpan().SequenceEqual("SJ51"u8))throw new InvalidDataException("Jump rig");
         Clip Read(string name,int gait,int count)
@@ -67,9 +66,18 @@ internal sealed class JumpPath(JumpLibrary clips)
     private float floor,previous,peak,descent,time,prepare,elapsed,acceleration,priorFall;
     private bool tracked,heavy,decided;
     private Gait lastGait;
+    private Take landing;
+    internal StepRelease Exit(float dt)
+    {
+        if(landing.Clip is not {} c)return default;
+        float at=landing.Seconds+dt*landing.Rate;
+        float span=Math.Min(c.Duration-at,c.To switch
+            {Gait.Walk=>.50f,Gait.Run=>.394f,_=>.319f});
+        return span>.05f?new(landing with {Seconds=at},0,span):default;
+    }
     internal void Clear()
     {
-        tracked=heavy=decided=false;
+        landing=default;tracked=heavy=decided=false;
         lastGait=Gait.Idle;acceleration=priorFall=0;
         floor=previous=peak=descent=time=prepare=elapsed=0;
     }
@@ -104,7 +112,7 @@ internal sealed class JumpPath(JumpLibrary clips)
             if(motion.Moving && current.Moving && f.Binding.Gait==Gait.Idle)gait=current.Gait;
             floor=tracked?previous:f.Height;
             peak=Math.Max(floor,f.Height);descent=prepare=elapsed=0;acceleration=20;priorFall=0;
-            heavy=decided=false;
+            landing=default;heavy=decided=false;
             lastGait=gait;
             bool launch=load || rising;
             time=load?Math.Min(.038f,f.Jump.Seconds)*.52f:launch?.082f:0;
@@ -209,6 +217,7 @@ internal sealed class JumpPath(JumpLibrary clips)
             rate=1-compression*(1-Ease(u));
             sample=age-compression*(Math.Min(age,.048f)+.158f*(u-u*u*u*(1-.5f*u)));
             join=heavy?.139f:.092f;
+            if(clips.Rossi && !heavy)landing=new(clip,sample,rate);
         }
         var primary=new Take(clip,sample,rate,key.Node==Node.Fall);
         var pose=new PoseTree(new(primary,lowSpeed,between,default,Frac(sample/clip.Duration),rate/clip.Duration,1),

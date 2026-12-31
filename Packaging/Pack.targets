@@ -1,0 +1,23 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)*.cs"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Kinesis.idx" LogicalName="Kinesis.Pack.idx" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)Kinesis.lz2" LogicalName="Kinesis.Pack.lz2" />
+    <_PackInput Include="$(MSBuildThisFileDirectory)../Assets/**/*.gz;$(MSBuildThisFileDirectory)pack.py"/>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Assets/Kelubi/*.bin" LogicalName="Kinesis.Assets.Kelubi.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Assets/Rossi/*.bin" LogicalName="Kinesis.Assets.Rossi.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Assets/Gilberta/*.bin" LogicalName="Kinesis.Assets.Gilberta.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)../Assets/ZhuangFangyi/*.bin" LogicalName="Kinesis.Assets.ZhuangFangyi.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="Bundle.props" />
+  <Target Name="CheckKinesisBundle" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <_PackInput Remove="@(_PackFile)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+    </ItemGroup>
+    <GetFileHash Files="@(_PackFile)" Algorithm="SHA256">
+      <Output TaskParameter="Items" ItemName="_PackChecked" />
+    </GetFileHash>
+    <Error Condition="'@(_PackInput)' != '' Or '%(_PackChecked.FileHash)' != '%(_PackChecked.Digest)'"
+           Text="Missing or stale Kinesis bundle. Run Packaging/pack.py with Python 3.11+ and NumPy before building."/>
+  </Target>
+</Project>

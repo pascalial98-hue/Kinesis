@@ -35,6 +35,8 @@ internal sealed class PosePipeline(MotionBank bank)
         var hill=dir.Grade?.Phase(phase,Foot.Peet)??default;
         bool overlay=tree.Action.Clip!=null;
         var action=advance==0 && tree.Root.Valid?tree.Root.Bones:overlay?tree.SampleAction(advance):default;
+        float skipMix=tree.Skip.Weight(advance);
+        var skipping=skipMix>0?tree.Skip.Take.SampleAt(advance):default;
         var exit=tree.WalkOff;
         var walking=exit.Active?exit.Source.SampleAt(advance):default;
         bool swap=tree.LandingMix>0 && tree.Landing.Clip!=null;
@@ -79,6 +81,7 @@ internal sealed class PosePipeline(MotionBank bank)
                 if(swap)turn=BonePose.Mix(turn,Read(receiver),tree.LandingMix);
                 p=BonePose.Mix(p,turn,tree.Mask.For(joint.Part));
             }
+            if(skipMix>0)p=BonePose.Mix(p,Read(skipping),skipMix);
             if(exit.Active)p=BonePose.Mix(p,Read(walking),exit.Weight);
             if(loading)p=BonePose.Mix(p,Read(brake),tree.BrakeWeight);
             if(sources.Live>0)
@@ -132,7 +135,7 @@ internal sealed class PosePipeline(MotionBank bank)
            !(Vector2.DistanceSquared(measuredXZ,frame.Input.Position)<.91f))
         { Reset();return false; }
         float dt=frame.Input.Dt;
-        bool cut=transition.Entering(frame.State.Serial);
+        bool cut=transition.NeedsCut(frame);
         bool fromStaff=cut && ride is {Visible:true} && frame.State.Group==Branch.Jump;
         if(fromStaff)
         {

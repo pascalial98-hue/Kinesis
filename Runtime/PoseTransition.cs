@@ -57,7 +57,25 @@ internal sealed class PoseTransition(MotionBank bank)
         float factor=t<.03f?1f/12f+t*t/720f:(1-.5f*t/MathF.Tan(.5f*t))/(t*t);
         return velocity-.5f*a+factor*Vector3.Cross(r,a);
     }
-    internal bool Entering(int serial)=>!ready || seen!=serial;
+    internal bool NeedsCut(in AnimationFrame frame)
+    {
+        if(!ready)return true;
+        if(seen==frame.State.Serial)return false;
+        // Rossi's first step has already yielded to this exact cycle.
+        // Preserve the current support foot and its history. A skipped
+        // state, interruption or source splice still needs a real cut.
+        if(bank.Kit.Rossi && !Active && seen+1==frame.State.Serial &&
+           previous is {Node:Node.Start,Gait:Gait.Walk} &&
+           frame.State is {Node:Node.Stride,Gait:Gait.Walk} &&
+           frame.Cause==Change.Finish && frame.Tree.Sources.Lateral==0 &&
+           !frame.Tree.Sources.Entry.Splice && frame.Tree.Basis.Low.Clip==bank.Cycle(Gait.Walk))
+        {
+            seen=frame.State.Serial;
+            previous=frame.State;
+            return false;
+        }
+        return true;
+    }
     // The 03 track relinquishes contact projection. Carry the previous
     // solved limb angles into that handoff, preserving the local tangent
     // without interpreting the removal of IK as an angular velocity.

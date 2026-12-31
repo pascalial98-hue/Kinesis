@@ -13,6 +13,19 @@ internal struct Bindings
     internal JumpSignal ContactCue {get;private set;}
     private float floatWeight,contactWeight;
     internal bool Blocked { get; private set; }
+    private float shareWeight;
+    internal Playback ShareClip {get;private set;}
+    internal int ShareSlot {get;private set;}
+    internal readonly Playback SharedAt(int slot,MotionKit? kit=null)
+    {
+        if(ShareSlot!=slot || !ShareClip.Paw)return default;
+        var pack=Idle03Pack.For(kit??Catalog.First);
+        bool loop=ShareClip.PawLoop;
+        if(MathF.Abs(ShareClip.Length-pack.PapSeconds(loop))>=.004f)return default;
+        float length=pack.LocalSeconds(loop),time=Math.Min(ShareClip.ClipSeconds,length);
+        return ShareClip with {Length=length,ClipSeconds=time,Phase=loop?1:time/length};
+    }
+    internal int StandingIndex {get;private set;}
     internal bool NativeStrafe {get;private set;}
     internal bool HasMotion => walkWeight > 0 || sideWeight>0;
     internal bool HasIdle => idleWeight > 0 || pawWeight > 0;
@@ -23,6 +36,17 @@ internal struct Bindings
         if(!Midlander.Supports(body)){Blocked=true;return;}
         if (Blocked || !(weight > 0 && float.IsFinite(weight) && float.IsFinite(seconds) &&
             float.IsFinite(duration) && duration > .002f)) return;
+        if(weight>.015f && weight>shareWeight && StandingSlot(name) && Idle03Files.Supported(name[10]-'0',body) &&
+           Idle03Pack.Known(name[12]=='2',duration))
+        {
+            // Keep the actual PAP cursor even when a fading vanilla stance
+            // is still the highest-weight controller in the body skeleton.
+            bool loop=name[12]=='2';
+            ShareSlot=name[10]-'0';
+            float time=Math.Clamp(seconds,0,duration);
+            ShareClip=new(Gait.Idle,loop?1:time/duration,Paw:true,PawLoop:loop,ClipSeconds:time,Length:duration);
+            shareWeight=weight;
+        }
         // Only numbered standing cposes. Sit, chair, weapon, mount and
         // unrelated emotes are left alone. Ignore the native cycle length.
         if(ownStanding && StandingSlot(name))
@@ -30,6 +54,7 @@ internal struct Bindings
             if(weight>idleWeight)
             {
                 idleWeight=weight;
+                StandingIndex=name[10]-'0';
                 standing=new(Gait.Idle,MotionMath.Frac(seconds/duration),Length:duration);
             }
             return;
@@ -112,6 +137,7 @@ internal struct Bindings
             return;
         }
         float phase=seconds/duration;
+        if(g==Gait.Idle && weight>idleWeight)StandingIndex=0;
         var p=new Playback(g,lead?Math.Clamp(phase,0f,1f):phase-MathF.Floor(phase),lead,Length:duration,
             LoopLength:lead?Midlander.Frames(body,Gait.Run)/60f:0);
         if(g==Gait.Idle)
@@ -172,7 +198,7 @@ internal sealed class PhaseBridge
         return live.Jump;
     }
     internal bool TryMotion(in Bindings live,bool jumping,bool enabled,float speed,float dt,
-        out Playback result,out JumpSignal signal,bool coveredThunder=false)
+        out Playback result,out JumpSignal signal,bool coveredThunder=false,bool pendingIdle03=false)
     {
         result=default;signal=default;
         if(live.Blocked || !float.IsFinite(speed) || dt is not (>=.00035f and <=.095f) ||
@@ -212,7 +238,7 @@ internal sealed class PhaseBridge
                 age=0;Held++;return true;
             }
             slower=0;
-            return Try(live,speed,dt,out result);
+            return Try(live,speed,dt,out result,pendingIdle03);
         }
         if(current.Known)
         {
@@ -249,7 +275,7 @@ internal sealed class PhaseBridge
         valid=true;age=0;air=signal;
         return true;
     }
-    internal bool Try(in Bindings live, float speed, float dt, out Playback result)
+    internal bool Try(in Bindings live, float speed, float dt, out Playback result,bool pendingIdle03=false)
     {
         result=default;
         if(live.Jump.Known){Reset();return false;}
@@ -260,7 +286,10 @@ internal sealed class PhaseBridge
             return true;
         }
         age+=dt;
-        if (!valid || previous.Strafe!=0 || live.Blocked || !(age<=.092f && dt>0))
+        // During the requested swap only, bridge an empty control list from
+        // the previous ground idle. Never carry an emote or locomotion clip.
+        float budget=pendingIdle03 && previous.Gait==Gait.Idle && !previous.Paw && speed<.05f?.18f:.092f;
+        if (!valid || previous.Strafe!=0 || live.Blocked || !(age<=budget && dt>0))
         { Reset(); return false; }
         var phase=previous.Phase+dt/previous.Period;
         previous=previous with { ClipSeconds=Math.Min(previous.Length,previous.ClipSeconds+dt),Phase=previous.Paw || previous.NativeLead ?

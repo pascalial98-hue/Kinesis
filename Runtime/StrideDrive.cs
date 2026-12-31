@@ -13,7 +13,8 @@ internal readonly record struct GroundTick(uint Index,double Now,float Dt,Vector
         && Dt is >=.00035f and <=.0834f && Key.GroundKey();
     internal bool Manual=>Key.Single() && Raw.LengthSquared() is >=.5f and <1.15f;
 }
-internal readonly record struct DriveOptions(bool Enabled,bool Turns,bool Camera,bool Full,float Gain,bool SoftDash=false)
+internal readonly record struct DriveOptions(bool Enabled,bool Turns,bool Camera,bool Full,float Gain,bool SoftDash=false,
+    bool WalkStop=false)
 {
     internal bool Ready=>Enabled && Gain is >0 and <=1;
     internal static DriveOptions Normal=>new(true,true,true,true,1);
@@ -36,7 +37,8 @@ internal sealed class StrideDrive
     private float yaw,incoming,seconds,gain,prior,scheduled,peak,along,side,missing,slope;
     private double readyAt,manualAt,started,lastGraph;
     private bool armed,witnessed,confirmed,full,seen,issued,answered,manualSample,lineHeld,neutralGap;
-    private bool transverse;
+    private bool transverse,walkStopReady;
+    private bool WalkBrake=>mode==Roll.Release && gait==Gait.Walk;
     private bool Exiting=>mode==Roll.Keys && !transverse && gait==Gait.Sprint && confirmed &&
         seconds>=Path.End-.080f && sample.Manual && sample.Key==key && issued && answered &&
         granted>0 && !offer.Retain && along<-.85f && Math.Abs(Wrap(sample.Yaw-yaw-MathF.PI))<4*Rad;
@@ -71,10 +73,14 @@ internal sealed class StrideDrive
     // for a continuing pivot. Either callback may arrive first in the frame.
     internal void Observe(in AnimationFrame f,in DriveOptions opt,double now)
     {
+        bool allowWalkStop=opt.WalkStop && !f.Input.Jump.Known && f.Input.Binding.Strafe==0 &&
+            f.Input.Binding.Gait is Gait.Walk or Gait.Idle;
         if(!opt.Ready || !f.Active || f.Input.AutoRun || !f.Input.Valid || f.Input.Binding.Paw || !Accepts(f.Input.Input,f.Input.Binding.Strafe!=0) ||
+           WalkBrake && !allowWalkStop ||
            f.Cause==Change.Demo || !double.IsFinite(now))
         { Reset();return; }
         lastGraph=now;
+        if(!allowWalkStop)walkStopReady=false;
         onset.Observe(f,opt.SoftDash && !Driving && !arcActive,now);
         var k=f.State;var input=f.Input.Input;
         bool lateral=f.Motion.SideGait!=Gait.Idle;
@@ -102,7 +108,7 @@ internal sealed class StrideDrive
             bool match=mode switch
             {
                 Roll.Keys=>opt.Turns && k.Mode==PivotMode.Keys && k.Gait==gait && input==key,
-                Roll.Release=>k.Node==Node.Brake && k.Gait==Gait.Sprint && input==StrideKey.None,
+                Roll.Release=>k.Node==Node.Brake && k.Gait==gait && input==StrideKey.None,
                 _=>k.Moving && k.Gait==gait && input==approach.Pair()
             };
             if(match)confirmed=true;
@@ -131,6 +137,7 @@ internal sealed class StrideDrive
         {
             if(candidate!=movingGait || approach!=input || lateral!=transverse)Disarm();
             candidate=movingGait;approach=input;readyAt=now;transverse=lateral;
+            walkStopReady=allowWalkStop && walk && !lateral && k.Node is Node.Start or Node.Stride;
             if(lateral)incoming=f.Motion.Heading;
         }
         else if(candidate!=Gait.Idle)
@@ -152,7 +159,7 @@ internal sealed class StrideDrive
 
     private void Disarm()
     {
-        armed=witnessed=manualSample=neutralGap=transverse=false;
+        armed=witnessed=manualSample=neutralGap=transverse=walkStopReady=false;
         candidate=Gait.Idle;approach=StrideKey.None;
     }
     internal void Reset()
@@ -237,7 +244,7 @@ internal sealed class StrideDrive
 
     internal GroundOffer Step(in GroundTick f,in DriveOptions opt)
     {
-        if(!opt.Ready || !f.Valid || f.Now-lastGraph is <0 or >.115)
+        if(!opt.Ready || !f.Valid || f.Now-lastGraph is <0 or >.115 || WalkBrake && !opt.WalkStop)
         {Reset();return default;}
         if(seen && tick==f.Index)
         {
@@ -300,7 +307,12 @@ internal sealed class StrideDrive
             bool edge=armed && witnessed && f.Now>=manualAt && f.Now-manualAt<=(lateral?SideApproach.Gap:walk?.174:.09) &&
                 f.Now-readyAt<=(lateral?SideApproach.Gap:walk?.175:.105) && Aligned(f.Yaw,yaw);
             if(!edge){Disarm();return default;}
-            if((walk || lateral) && opt.Turns && (f.Key==StrideKey.None ||
+            // Only an immediate release of the witnessed straight walk can
+            // take the closing step. A chord, strafe or old gap never can.
+            bool closing=walk && !lateral && walkStopReady && opt.WalkStop && !neutralGap &&
+                f.Key==StrideKey.None && !f.Pressed && f.Raw==Vector2.Zero &&
+                f.Now-manualAt<=.09 && f.Now-readyAt<=.105;
+            if(!closing && (walk || lateral) && opt.Turns && (f.Key==StrideKey.None ||
                f.Key==approach.Pair()) && f.Raw==Vector2.Zero)
             {
                 if((!neutralGap && unchecked(f.Index-witness)>2) || (f.Pressed && f.Key==StrideKey.None))
@@ -308,7 +320,7 @@ internal sealed class StrideDrive
                 neutralGap=true;return default;
             }
             bool opposite=opt.Turns && TurnEnvelope.Opposite(approach,f.Key);
-            if((unchecked(f.Index-witness)>2 && !neutralGap) || ((walk || lateral) && !opposite))
+            if((unchecked(f.Index-witness)>2 && !neutralGap) || ((walk || lateral) && !opposite && !closing))
                 return Finish(EndStep.Unconfirmed);
             if(opposite && Reversed(f))
             {
@@ -317,7 +329,7 @@ internal sealed class StrideDrive
                 if(neutralGap)gain=0;
                 neutralGap=false;
             }
-            else if(!lateral && !walk && f.Key==StrideKey.None && !f.Pressed && f.Raw==Vector2.Zero)Begin(Roll.Release,f,opt);
+            else if(closing || !lateral && !walk && f.Key==StrideKey.None && !f.Pressed && f.Raw==Vector2.Zero)Begin(Roll.Release,f,opt);
             else if(!lateral && !walk && opt.Turns && f.Key==approach.Pair() && f.Raw==Vector2.Zero)Begin(Roll.Chord,f,opt);
             else return Finish(EndStep.Interrupted);
         }
@@ -327,6 +339,7 @@ internal sealed class StrideDrive
             // Joining a release keeps its reduced velocity AND uses the
             // distance already travelled. A chord never grants a new pulse.
             Begin(Roll.Keys,f,opt);
+            if(gait==Gait.Walk)gain=0;
         }
         else if(key!=f.Key || f.Pressed || mode!=Roll.Release && !opt.Turns ||
             mode==Roll.Keys && !Reversed(f) ||
@@ -349,6 +362,13 @@ internal sealed class StrideDrive
                     return Finish(EndStep.Interrupted);
                 signed=Math.Min(signed,Math.Max(0,path.MaxLead*gain-Math.Max(along,scheduled)));
             }
+        }
+        else if(WalkBrake)
+        {
+            if(a>=Footwork.WalkSpan)return Finish(EndStep.Complete);
+            float left=Footwork.WalkDistance*gain-Math.Max(along,scheduled);
+            signed=Math.Min(left,(Footwork.WalkSlide(b)-Footwork.WalkSlide(a))*gain);
+            if(signed<.00001f)return Finish(EndStep.Complete);
         }
         else
         {

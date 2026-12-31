@@ -1,5 +1,4 @@
 using System.Numerics;
-using System.IO.Compression;
 using System.Reflection;
 
 namespace Kinesis;
@@ -10,15 +9,13 @@ internal sealed class PawLibrary
 
     internal PawLibrary(MotionKit kit,int stride)
     {
-        using var blob=kit.Open("Paw2.gz")
-            ?? throw new FileNotFoundException("Paw2");
-        using var stream=new GZipStream(blob,CompressionMode.Decompress);
+        using var stream=kit.Open("Paw2.gz");
         using var r=new BinaryReader(stream);
         if(kit.Rest==RestStyle.Repose)
         {
             if(!r.ReadBytes(4).AsSpan().SequenceEqual("KI02"u8))throw new InvalidDataException("KI02");
             Short=Intro=new(r,stride,true);Story=new(r,stride,true,ride:kit.Thunder);
-            if(Intro.Name!="repose" || Intro.Frames!=(kit.Thunder?271:106) || Story.Name!="story" || Story.Frames!=(kit.Thunder?6260:3759) ||
+            if(Intro.Name!="repose" || Intro.Frames!=(kit.Rossi?161:kit.Thunder?271:106) || Story.Name!="story" || Story.Frames!=(kit.Rossi?3101:kit.Thunder?6260:3759) ||
                 stream.ReadByte()!=-1)throw new InvalidDataException("Repose");
             MotionProfile.CheckLoop(Story);
             return;
@@ -67,9 +64,7 @@ internal sealed class TurnBank
             ?? throw new FileNotFoundException("PivotTracks"));
         if(!paths.ReadBytes(4).AsSpan().SequenceEqual("SPT1"u8))throw new InvalidDataException("Pivot format");
         string[] keys=["sprint_pivot","walk_pivot","idle_pivot","walk_turn","sprint_dash","sprint_turn","run_turn"];
-        using var blob=kit.Open("Turns25.gz")
-            ?? throw new FileNotFoundException("Turns25.gz");
-        using var stream=new GZipStream(blob,CompressionMode.Decompress);
+        using var stream=kit.Open("Turns25.gz");
         using var b=new BinaryReader(stream);
         if(!b.ReadBytes(4).AsSpan().SequenceEqual("P2TR"u8) || b.ReadUInt16()!=clips.Length)
             throw new InvalidDataException("Turn bank");
@@ -98,9 +93,7 @@ internal sealed class DirectionLibrary
     private readonly Clip[] clips=new Clip[12];
     internal DirectionLibrary(MotionKit kit,int stride)
     {
-        using var blob=kit.Open("Direction.gz")
-            ?? throw new FileNotFoundException("Direction.gz");
-        using var stream=new GZipStream(blob,CompressionMode.Decompress);
+        using var stream=kit.Open("Direction.gz");
         using var r=new BinaryReader(stream);
         if(!r.ReadBytes(4).AsSpan().SequenceEqual("P2DR"u8)||r.ReadUInt16()!=12)throw new InvalidDataException("P2DR");
         for(int i=0;i<12;i++)

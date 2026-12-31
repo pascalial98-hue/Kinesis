@@ -17,7 +17,11 @@ internal readonly record struct MotionPlan(Vector2 Near,Vector2 Mid,Vector2 Far,
                 float delta=f.Envelope.Signed(f.Elapsed+dt,f.Gain,f.Slope)-f.Scheduled;
                 return Axis(entry)*delta;
             }
-            if(f.Stop)return Axis(entry)*(f.Gain*Footwork.Slide(f.Elapsed+dt)-f.Scheduled);
+            if(f.Stop)
+            {
+                float target=f.Gait==Gait.Walk?Footwork.WalkSlide(f.Elapsed+dt):Footwork.Slide(f.Elapsed+dt);
+                return Axis(entry)*(f.Gain*target-f.Scheduled);
+            }
             if(!m.Moving)return default;
             float end=Wrap(m.Forecast-m.Heading);
             float yaw=Math.Clamp(m.TurnRate,-4,4)*Math.Min(dt,.23f);

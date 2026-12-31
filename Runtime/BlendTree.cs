@@ -7,7 +7,8 @@ namespace Kinesis;
 // left contact windows on the equipped Peet mesh (walk, run, sprint).
 internal sealed class StrideClock
 {
-    private bool first,transferring;
+    private bool first,transferring,matchedEntry;
+    private float entryEnd,entryOffset;
     private readonly FootfallClock sound=new();
     private float cycle;
     private float trim,trimStart,trimSpan,progress;
@@ -37,11 +38,13 @@ internal sealed class StrideClock
         (Gait.Sprint,_)=>(.49426f,.68681f),
         _=>default
     };
-    internal void Clear(){sound.Reset();PlaybackScale=1;trim=0;prepared=transferring=false;cycle=Rate=Phase=0;first=true;}
-    internal void Enter(StateKey key,StateKey before,Clip? clip,in FrameInput f,float rate,bool carryBeat=false,bool forward=true)
+    internal void Clear(){sound.Reset();PlaybackScale=1;trim=entryEnd=entryOffset=0;matchedEntry=prepared=transferring=false;cycle=Rate=Phase=0;first=true;}
+    internal void Enter(StateKey key,StateKey before,Clip? clip,in FrameInput f,float rate,bool carryBeat=false,bool forward=true,bool preserveEntry=false)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
-        trim=0;prepared=false;
+        trim=0;prepared=false;matchedEntry=preserveEntry;
+        entryOffset=0;
+        entryEnd=preserveEntry && clip!=null && key.Node is Node.Start or Node.Dash?clip.Duration/rate:0;
         if(!carryBeat)
         {
             sound.Reset();
@@ -90,6 +93,9 @@ internal sealed class StrideClock
             float protection=transferring && !covered?1:0;
             if(key.Node==Node.Stride && !f.Binding.NativeLead)
                 protection*=1-Ease((age-.52f)/.40f);
+            // Keep the contact chosen from the actual landing. Following a
+            // newly reset host timeline at +/-24% spoils the next two steps.
+            if(matchedEntry)protection=1;
             if(rising)protection=Math.Max(protection,.85f*(1-Ease((age-.28f)/.48f)));
             Rate=sound.Forward(f.Binding,Frac(cycle+Centre(g)),outlet,Rate,dt,covered || entry,protection,out seed,
                 first && rising?PlaybackScale:1);
@@ -105,6 +111,21 @@ internal sealed class StrideClock
                 cycle=Frac(cycle+adjust*dt);
                 Rate=native;
                 seed=false;
+            }
+            if(entryEnd>0)
+            {
+                // Set aside half the blend's extra travel while the loop
+                // is hidden. The ramp can then meet the measured cadence
+                // without first slowing down or overshooting.
+                const float span=.20f;
+                float bias=Math.Clamp(sound.Cadence-normal,-.30f*normal,.30f*normal);
+                if(covered)
+                {
+                    float offset=-bias*(span+dt)*.5f;
+                    cycle=Frac(cycle+offset-entryOffset);
+                    entryOffset=offset;
+                }
+                seed=false;Rate=normal+bias*Ease(1-(entryEnd-age)/span);
             }
             if(seed)cycle=Frac(outlet-Centre(g));
         }
@@ -170,7 +191,7 @@ internal sealed class BlendTree(MotionBank bank)
         return Score(l)<Score(r)?Side.Left:Side.Right;
     }
 
-    private StridePose Base(Gait g,float phase,float rate,float cadence,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack,in FacingBlend steering)
+    private StridePose Base(Gait g,float phase,float rate,float cadence,in Trajectory m,in FrameInput f,StateKey key,MotionProfile pack,in FacingBlend steering,Layers mask)
     {
         float dt=f.Dt;
         var node=key.Node;
@@ -225,16 +246,22 @@ internal sealed class BlendTree(MotionBank bank)
         var other=(Gait)Math.Clamp((int)g+Math.Sign(ratio),1,3);
         float share=Math.Abs(ratio);
         float speedOfCycle=g.Nominal()+(other.Nominal()-g.Nominal())*share;
-        float stretch=moving?Math.Clamp(m.Smoothed/(speedOfCycle*Math.Clamp(cadence*g.Period(),.75f,1.3f)),.85f,1.12f):1;
+        // Apply the measured stride in step with the leg layer, so the
+        // planted foot doesn't change reach on the first Stride tick.
+        bool firstStep=bank.Kit.Rossi && node==Node.Start && g==Gait.Walk;
+        float stretch=moving || firstStep?Math.Clamp(m.Smoothed/(speedOfCycle*Math.Clamp(cadence*g.Period(),.75f,1.3f)),.85f,1.12f):1;
+        if(firstStep)stretch=float.Lerp(1,stretch,1-mask.Legs);
         return new(Cycle(g),share>.0001f?Cycle(other):default,share,curves,phase,rate,stretch);
     }
 
     internal static float LaunchLag(float age)=>.074f*Ease(age/.128f)*(1-Ease((age-.21f)/.41f));
 
     // Sampling and cadence share one mask, including warped pivot time.
-    internal static Layers ActionMask(StateKey key,float duration,float clock,float sourceRate,float depth,bool forward)
+    internal static Layers ActionMask(StateKey key,float duration,float clock,float sourceRate,float depth,bool forward,bool rossi=false)
     {
         float left=Math.Max(0,duration-clock);
+        if(rossi && key.Node is Node.Start or Node.Dash)
+            return RossiBlend.Entry(key,duration,clock);
         switch(key.Node)
         {
             case Node.Pivot:
@@ -267,11 +294,12 @@ internal sealed class BlendTree(MotionBank bank)
         float earlyJoin,Layers mask,bool external,in FacingBlend steering)
     {
         var g=key.Moving?key.Gait:Gait.Idle;
-        var basis=Base(g,phase,phaseRate,cadence,m,f,key,opt.Profile??MotionProfile.Authored,steering);
+        var basis=Base(g,phase,phaseRate,cadence,m,f,key,opt.Profile??MotionProfile.Authored,steering,mask);
         if(clip==null)return new(basis,default,default,join);
         float t=clock,d=clip.Duration;
         float left=Math.Max(0,d-t);
         bool loop=false;
+        StepTiming timing=default;
         switch(key.Node)
         {
             case Node.PawIntro:
@@ -280,9 +308,12 @@ internal sealed class BlendTree(MotionBank bank)
                 break;
             case Node.PawHold:loop=true;break;
             case Node.Dash:
-                // Hold the low launch pose into the first loaded step.
-                float lag=LaunchLag(age);
-                t=Math.Max(0,clock-lag);
+                // Keep the same timing for pose look-ahead and GPose.
+                if(bank.Kit.Rossi)
+                {
+                    if(clip.From!=Gait.Idle)timing=new(.09f,.21f,.41f);
+                }
+                else t=Math.Max(0,clock-LaunchLag(age));
                 break;
             case Node.Brake:
                 bool fast=key.Gait==Gait.Sprint;
@@ -301,6 +332,6 @@ internal sealed class BlendTree(MotionBank bank)
                 }
                 break;
         }
-        return new(basis,new(clip,loop?t:Math.Min(t,d),sourceRate,loop),mask,join);
+        return new(basis,new(clip,loop?t:Math.Min(t,d),sourceRate,loop),mask,join,Timing:timing);
     }
 }

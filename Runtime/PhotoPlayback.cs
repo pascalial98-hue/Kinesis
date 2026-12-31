@@ -243,7 +243,7 @@ internal sealed class PhotoPlayback(MotionBank bank)
             act=act with {Seconds=seconds,Rate=act.Rate>0?act.Rate:1};
             if(section>0)
             {
-                mask=BlendTree.ActionMask(state,c.Duration,seconds,act.Rate,depth,true);
+                mask=BlendTree.ActionMask(state,c.Duration,seconds,act.Rate,depth,true,bank.Kit.Rossi);
                 if(matched && state is {Node:Node.Downshift,Gait:Gait.Walk})
                     mask=GaitTransfer.Mask(c.Duration-seconds);
                 if(matched && state is {Node:Node.Pivot,Gait:Gait.Run,Mode:PivotMode.Curve})
@@ -278,7 +278,8 @@ internal sealed class PhotoPlayback(MotionBank bank)
         float p=(float)phase;
         var input=new FrameInput(placement.Dt,placement.Position,placement.Height,placement.Scale,
             placement.Facing,placement.RigYaw,float.NaN,new(GroundGait,p),StrideKey.None);
-        var tree=Sample(p);
+        if(initial.Skip.Active)initial=initial with {Skip=initial.Skip.Advance(delta,!options.SkipEnabled)};
+        var tree=Sample(p) with {Skip=initial.Skip};
         // Use the same angular limit as the live graph. Carry any residual
         // through a handoff instead of snapping on the last turn sample.
         float maxYaw=delta*(state.Gait==Gait.Sprint?23.4f:21.8f);

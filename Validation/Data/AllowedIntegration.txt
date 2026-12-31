@@ -9,13 +9,48 @@
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_Version
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_Version
-<>c.<Update>b__134_0 -> Dalamud.Plugin.IExposedPlugin.get_InternalName
-<>c.<Update>b__134_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
-DirectionLibrary..ctor -> System.IO.FileNotFoundException..ctor
+<>c.<Update>b__159_0 -> Dalamud.Plugin.IExposedPlugin.get_InternalName
+<>c.<Update>b__159_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
+AssetPack.Prepare -> System.IO.Directory.CreateDirectory
+AssetPack.Prepare -> System.IO.File.Delete
+AssetPack.Prepare -> System.IO.File.Exists
+AssetPack.Prepare -> System.IO.File.Exists
+AssetPack.Prepare -> System.IO.File.Move
+AssetPack.Prepare -> System.IO.FileStream..ctor
+AssetPack.Prepare -> System.IO.FileStream.Flush
+AssetPack.TryLoad -> System.IO.File.Exists
+AssetPack.TryLoad -> System.IO.FileStream..ctor
 GamePhase.Observe -> initobj Bindings
 GamePhase.Observe -> initobj Bindings
 GamePhase.Observe -> initobj Bindings
-JumpLibrary..ctor -> System.IO.FileNotFoundException..ctor
+Idle03Files.Plain -> System.IO.File.GetAttributes
+Idle03Files.Prepare -> System.IO.Directory.CreateDirectory
+Idle03Files.Prepare -> System.IO.Directory.Exists
+Idle03Files.Prepare -> System.IO.Directory.Exists
+Idle03Files.Prepare -> System.IO.File.Exists
+Idle03Files.Prepare -> System.IO.File.OpenRead
+Idle03Files.Store -> System.IO.File.Exists
+Idle03Files.Store -> System.IO.File.Move
+Idle03Files.Store -> System.IO.File.OpenRead
+Idle03Files.Store -> System.IO.FileStream..ctor
+Idle03Pen.Lookup -> Dalamud.Plugin.IDalamudPluginInterface.get_InstalledPlugins
+Idle03Pen.Lookup -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Lookup -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Lookup -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Lookup -> Dalamud.Plugin.IExposedPlugin.get_InternalName
+Idle03Pen.Lookup -> Dalamud.Plugin.IExposedPlugin.get_InternalName
+Idle03Pen.Lookup -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
+Idle03Pen.Lookup -> TypeSpecification.InvokeFunc
+Idle03Pen.Lookup -> TypeSpecification.InvokeFunc
+Idle03Pen.Lookup -> TypeSpecification.InvokeFunc
+Idle03Pen.Lookup -> TypeSpecification.InvokeFunc
+Idle03Pen.Note -> Dalamud.Plugin.Services.IPluginLog.Information
+Idle03Pen.Register -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Register -> TypeSpecification.InvokeFunc
+Idle03Pen.Remove -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Remove -> TypeSpecification.InvokeFunc
+Idle03Pen.Resolve -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber
+Idle03Pen.Resolve -> TypeSpecification.InvokeFunc
 LocalAnimation.AfterAnimation -> Dalamud.Plugin.Services.IPluginLog.Error
 LocalAnimation.ApplyPortrait -> Dalamud.Plugin.Services.IPluginLog.Information
 LocalAnimation.ApplyPortrait -> Dalamud.Plugin.Services.IPluginLog.Information
@@ -46,13 +81,51 @@ LocalAnimation.Start -> Dalamud.Plugin.Services.IPluginLog.Information
 LocalAnimation.Start -> Dalamud.Plugin.Services.ISigScanner.TryScanText
 LocalAnimation.TerrainOnly -> initobj TerrainGait
 LocalPath.Check -> System.IO.File.GetAttributes
-MotionBank..ctor -> System.IO.FileNotFoundException..ctor
 MotionTrace..ctor -> System.IO.File.Exists
 MotionTrace..ctor -> System.IO.File.ReadAllText
 MotionTrace.NextPath -> System.IO.File.GetLastWriteTimeUtc
 MotionTrace.Stop -> System.IO.File.Exists
 MotionTrace.Stop -> System.IO.File.ReadAllText
 MotionTrace.Stop -> System.IO.File.WriteAllText
+PackPanel.<Draw>g__Button|0_2 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+PackPanel.<Draw>g__Button|0_2 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+PackPanel.<Draw>g__Button|0_2 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
+PackPanel.<Draw>g__Button|0_2 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+PackPanel.<Draw>g__Button|0_2 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+PackPanel.<Draw>g__Text|0_1 -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddText
+PackPanel.<Draw>g__Text|0_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddLine
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddLine
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddLine
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.Begin
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.CalcTextSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.End
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.GetFont
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.GetMainViewport
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGui.SetNextWindowViewport
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_ID
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+PackPanel.Draw -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathFillConvex
 PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
 PanelCanvas.<Badge>g__Plate|7_0 -> Dalamud.Bindings.ImGui.ImDrawListPtr.PathLineTo
@@ -71,11 +144,13 @@ PanelCanvas.Image -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddImage
 PanelCanvas.Render -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRect
 PanelCanvas.Render -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRect
 PanelCanvas.Render -> Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList
-PawLibrary..ctor -> System.IO.FileNotFoundException..ctor
 Penumbra.AddTemporaryMod.V5
 Penumbra.GetCollection
+Penumbra.GetCollectionForObject.V5
+Penumbra.GetModDirectory
 Penumbra.RemoveTemporaryMod.V5
 Penumbra.ResolveDefaultPath
+Penumbra.ResolvePlayerPaths
 Plugin..ctor -> Dalamud.Game.Command.CommandInfo..ctor
 Plugin..ctor -> Dalamud.Game.Command.CommandInfo.set_HelpMessage
 Plugin..ctor -> Dalamud.Game.Command.IReadOnlyCommandInfo.HandlerDelegate..ctor
@@ -94,23 +169,27 @@ Plugin..ctor -> Dalamud.Plugin.IDalamudPluginInterface.GetPluginConfigDirectory
 Plugin..ctor -> Dalamud.Plugin.Services.ICommandManager.AddHandler
 Plugin..ctor -> Dalamud.Plugin.Services.IFramework.add_Update
 Plugin..ctor -> Dalamud.Plugin.Services.IFramework.OnUpdateDelegate..ctor
-Plugin..ctor -> Dalamud.Plugin.Services.IPluginLog.Information
-Plugin.<StandardPanel>g__Action|192_0 -> Dalamud.Bindings.ImGui.ImGui.Button
-Plugin.<StandardPanel>g__Action|192_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
-Plugin.<StandardPanel>g__Action|192_0 -> initobj System.Numerics.Vector2
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.IsMouseDoubleClicked
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
-Plugin.<ThemedPanel>g__DragHeader|227_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddText
+Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImGui.CalcTextSize
+Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
+Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<StandardPanel>g__Action|217_0 -> Dalamud.Bindings.ImGui.ImGui.Button
+Plugin.<StandardPanel>g__Action|217_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<StandardPanel>g__Action|217_0 -> initobj System.Numerics.Vector2
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsMouseDoubleClicked
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.AfterGraph -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
@@ -130,8 +209,13 @@ Plugin.ApplyVeil -> initobj ThunderVeil
 Plugin.AudioUnavailable -> Dalamud.Plugin.Services.IPluginLog.Warning
 Plugin.BasicPanel -> Dalamud.Plugin.Services.IPluginLog.Warning
 Plugin.CheckKitTimeout -> Dalamud.Plugin.Services.IPluginLog.Warning
+Plugin.Command -> Dalamud.Plugin.IDalamudPluginInterface.SavePluginConfig
+Plugin.Command -> Dalamud.Plugin.Services.IChatGui.Print
+Plugin.Command -> initobj TypeSpecification
 Plugin.CommitChoice -> Dalamud.Plugin.Services.IPluginLog.Error
 Plugin.CommitChoice -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.CompletePreparation -> Dalamud.Plugin.Services.IPluginLog.Error
+Plugin.CompletePreparation -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Dispose -> Dalamud.Interface.IUiBuilder.remove_Draw
 Plugin.Dispose -> Dalamud.Interface.IUiBuilder.remove_OpenConfigUi
 Plugin.Dispose -> Dalamud.Interface.IUiBuilder.remove_OpenMainUi
@@ -146,6 +230,7 @@ Plugin.Draw -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_DeltaTime
 Plugin.Draw -> Dalamud.Interface.Textures.ISharedImmediateTexture.GetWrapOrDefault
 Plugin.Draw -> Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap.get_Handle
 Plugin.Draw -> Dalamud.Plugin.Services.IGameGui.get_GameUiHidden
+Plugin.Draw -> Dalamud.Plugin.Services.IGameGui.get_GameUiHidden
 Plugin.DrawStage -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddImage
 Plugin.DrawStage -> Dalamud.Bindings.ImGui.ImGui.GetBackgroundDrawList
 Plugin.DrawStage -> Dalamud.Bindings.ImGui.ImGui.GetMainViewport
@@ -158,6 +243,16 @@ Plugin.DrawStage -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.DrawStage -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.DrawStage -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.DrawStage -> initobj DepthWindow
+Plugin.EndIdle03 -> Dalamud.Game.ClientState.Objects.Types.IGameObject.get_Address
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.IClientState.get_IsGPosing
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.IClientState.get_IsLoggedIn
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.ICondition.get_Item
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.ICondition.get_Item
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.ICondition.get_Item
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.ICondition.get_Item
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.IFramework.get_IsInFrameworkUpdateThread
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.IObjectTable.get_LocalPlayer
+Plugin.EndIdle03 -> Dalamud.Plugin.Services.IPluginLog.Warning
 Plugin.EndPhoto -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.EndPhoto -> initobj PhotoClock
 Plugin.EndPhoto -> initobj PhotoRig
@@ -220,6 +315,10 @@ Plugin.GearsetInput -> Dalamud.Bindings.ImGui.ImGui.PushStyleVar
 Plugin.GearsetInput -> Dalamud.Bindings.ImGui.ImGui.SetNextItemWidth
 Plugin.GearsetInput -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.GroundError -> Dalamud.Plugin.Services.IPluginLog.Error
+Plugin.Idle03Command -> Dalamud.Plugin.Services.IChatGui.Print
+Plugin.Idle03Command -> Dalamud.Plugin.Services.IChatGui.Print
+Plugin.Idle03Command -> initobj TypeSpecification
+Plugin.Idle03Command -> initobj TypeSpecification
 Plugin.InstallGround -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
 Plugin.InstallGround -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
 Plugin.InstallGround -> Dalamud.Plugin.Services.IPluginLog.Information
@@ -256,12 +355,45 @@ Plugin.IssueBar -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.IssueBar -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.LoadPlate -> Dalamud.Plugin.Services.ITextureProvider.GetFromManifestResource
 Plugin.NoteThunder -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.PlayIdle03 -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.PlayIdle03 -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.PlayIdle03 -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.PlayIdle03 -> Dalamud.Plugin.Services.IPluginLog.Warning
+Plugin.PlayIdle03 -> initobj Playback
+Plugin.PlayIdle03 -> initobj TypeSpecification
 Plugin.PrepareAudio -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Release -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Release -> initobj AnimationFrame
 Plugin.Release -> initobj Checkpoint
 Plugin.Release -> initobj TypeSpecification
+Plugin.RestoreIdle03 -> Dalamud.Plugin.Services.IPluginLog.Information
+Plugin.RestoreIdle03 -> Dalamud.Plugin.Services.IPluginLog.Warning
+Plugin.RestoreIdle03 -> initobj TypeSpecification
 Plugin.Save -> Dalamud.Plugin.IDalamudPluginInterface.SavePluginConfig
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddRectFilled
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.GetFont
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.GetIO
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.GetIO
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.IsMouseDragging
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.IsMousePosValid
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGui.SetTooltip
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MousePos
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MousePos
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.ShareButton -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StageGain -> Dalamud.Plugin.Services.IGameConfig.TryGet
 Plugin.StageGain -> Dalamud.Plugin.Services.IGameConfig.TryGet
 Plugin.StageGain -> Dalamud.Plugin.Services.IGameConfig.TryGet
@@ -281,6 +413,9 @@ Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Button
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Button
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Button
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Button
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Button
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Checkbox
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Checkbox
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Checkbox
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Checkbox
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.Checkbox
@@ -291,6 +426,8 @@ Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.EndDisabled
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.GetFrameHeight
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.IsAnyItemActive
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.SetTooltip
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.SliderFloat
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.SliderFloat
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.SliderInt
@@ -305,6 +442,10 @@ Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImGui.TextUnformatted
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
@@ -333,6 +474,15 @@ Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.StandardPanel -> initobj System.Numerics.Vector2
 Plugin.StandardPanel -> initobj System.Numerics.Vector2
 Plugin.StandardPanel -> initobj System.Numerics.Vector2
 Plugin.StandardPanel -> initobj System.Numerics.Vector2
@@ -418,6 +568,11 @@ Plugin.Update -> initobj Footfall
 Plugin.Update -> initobj PhotoOwner
 Plugin.Update -> initobj StaffTicket
 Plugin.Update -> initobj StagePose
+Plugin.UpdateIdle03 -> initobj TypeSpecification
+Plugin.UpdateIdle03 -> initobj TypeSpecification
+Plugin.UpdateIdle03 -> initobj TypeSpecification
+Plugin.UpdateIdle03 -> initobj TypeSpecification
+Plugin.UpdateIdle03 -> initobj TypeSpecification
 Plugin.UpdatePhoto -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.UpdatePhoto -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.UpdatePhoto -> Dalamud.Plugin.Services.IPluginLog.Information
@@ -473,6 +628,7 @@ RideFootsteps.Prepare -> Dalamud.Plugin.Services.IPluginLog.Information
 RideFootsteps.Prepare -> Dalamud.Plugin.Services.IPluginLog.Warning
 RideFootsteps.Prepare -> Dalamud.Plugin.Services.ISigScanner.TryScanText
 RideFootsteps.Update -> Dalamud.Plugin.Services.IPluginLog.Information
+Slice.Read -> System.IO.FileStream.get_SafeFileHandle
 TerrainCompatibility.Ready -> Dalamud.Plugin.IDalamudPluginInterface.get_InstalledPlugins
 TerrainCompatibility.Ready -> System.IO.File.Exists
 TerrainCompatibility.Verify -> System.IO.File.ReadAllText
@@ -483,7 +639,6 @@ TerrainLayer.Merge -> Dalamud.Plugin.Services.IPluginLog.Information
 TerrainLayer.Merge -> Dalamud.Plugin.Services.IPluginLog.Information
 TerrainLayer.Suspend -> Dalamud.Plugin.Services.IPluginLog.Information
 TurnBank..ctor -> System.IO.FileNotFoundException..ctor
-TurnBank..ctor -> System.IO.FileNotFoundException..ctor
 WorldGround.FindPlates -> Dalamud.Plugin.Services.IDataManager.GetExcelSheet
 WorldGround.FindPlates -> Dalamud.Plugin.Services.IDataManager.GetFile
 WorldGround.Frame -> Dalamud.Plugin.Services.IPluginLog.Warning
@@ -491,3 +646,5 @@ WorldGround.MaterialKind -> Dalamud.Plugin.Services.IDataManager.GetFile
 WorldGround.ModelFor -> Dalamud.Plugin.Services.IDataManager.GetFile
 WorldGround.ModelFor -> Dalamud.Plugin.Services.IPluginLog.Debug
 WorldGround.Work -> Dalamud.Plugin.Services.IPluginLog.Debug
+Slice.Read -> System.IO.RandomAccess.Read
+AssetPack.get_DefaultRoot -> System.Environment.GetFolderPath

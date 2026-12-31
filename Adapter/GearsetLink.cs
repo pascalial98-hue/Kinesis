@@ -116,7 +116,7 @@ public sealed unsafe partial class Plugin
     }
     private void ExecuteKitCommand(KitCommand command)
     {
-        const string help="律动 | 用 /kinesis kit 1 切换小刻，2 为洁尔佩塔，3 为庄方宜。也可直接输入 /kinesis 庄方宜。\n"+
+        const string help="律动 | 用 /kinesis kit 1 切换小刻，2 为洁尔佩塔，3 为庄方宜，4 为洛茜。也可直接输入 /kinesis 洛茜。\n"+
             "/kinesis bind 1,3,8-12 2 新增一条洁尔佩塔规则。/kinesis unbind 12 单独解除 12 号。\n"+
             "/kinesis auto 应用当前装备绑定。/kinesis on 或 off 控制全局开关。";
         switch(command.Action)

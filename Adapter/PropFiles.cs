@@ -12,7 +12,7 @@ internal sealed class PropFiles:IDisposable
     private PropFiles(string[] paths){this.paths=paths;}
     internal static PropFiles Create(Performance show)
     {
-        var paths=show.HasStaff?StaffArchive.Paths:PropArchive.Paths;
+        var paths=show.HasStaff?StaffArchive.Paths:PropArchive.PathsFor(show);
         var data=show.HasStaff?StaffArchive.Read(show):PropArchive.Read(show);
         var files=new PropFiles(paths);
         try

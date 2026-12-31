@@ -100,7 +100,12 @@ internal static class AssemblyAudit
         var api=calls.Where(x=>x.Contains("FFXIVClientStructs") || x.Contains("HookFrom") ||
             x.Contains("ICommandManager") || x.Contains("IpcSubscriber") || x.Contains("ISigScanner")).Distinct().Order().ToArray();
         string[] integration=calls.Where(x=>x.Contains(" -> Dalamud.") || x.Contains(" -> TypeSpecification.InvokeFunc") ||
-            x.Contains(" -> System.IO.File") || x.Contains(" -> System.IO.Directory.")).Concat(control).Concat(ipc).Order().ToArray();
+            x.Contains(" -> System.IO.File") || x.Contains(" -> System.IO.Directory.") ||
+            x.Contains(" -> System.IO.RandomAccess.") || x.Contains(" -> System.Environment.GetFolderPath")).Concat(control).Concat(ipc).Order().ToArray();
+        var resources=m.ManifestResources.Select(id=>Name(m.GetManifestResource(id).Name)).ToArray();
+        Check(resources.Count(x=>x.StartsWith("Kinesis.Pack."))==2 &&
+            resources.Contains("Kinesis.Pack.lz2") && resources.Contains("Kinesis.Pack.idx") &&
+            !resources.Any(x=>x.EndsWith(".gz")),"single offline motion archive");
         File.WriteAllLines(Path.Combine(folder,"integration.txt"),integration);
         string hash=Convert.ToHexString(SHA256.HashData(bytes));
         var nativeWrites=writes.Where(x=>x.Contains("FFXIVClientStructs")).ToArray();
@@ -127,13 +132,17 @@ internal static class AssemblyAudit
             checks.Length==2,
             "only two input-permission queries are allowed");
         Check(!writes.Any(x=>x.Contains(" -> calli") || x.Contains(" -> cpblk") || x.Contains(" -> initblk")),"indirect native call/store");
-        var allowedChannels=new[]{"PropHost.Collection Penumbra.GetCollection",
+        var allowedChannels=new[]{"Idle03Pen.Lookup Penumbra.GetCollection","Idle03Pen.Lookup Penumbra.GetCollectionForObject.V5",
+            "Idle03Pen.Lookup Penumbra.GetModDirectory","Idle03Pen.Register Penumbra.AddTemporaryMod.V5",
+            "Idle03Pen.Remove Penumbra.RemoveTemporaryMod.V5","Idle03Pen.Resolve Penumbra.ResolvePlayerPaths",
+            "PropHost.Collection Penumbra.GetCollection",
             "PropHost.Register Penumbra.AddTemporaryMod.V5","PropHost.Remove Penumbra.RemoveTemporaryMod.V5",
             "PropHost.Resolve Penumbra.ResolveDefaultPath"};
         Check(channels.Order().SequenceEqual(allowedChannels) && !calls.Any(x=>x.Contains("GetIpcProvider")) &&
             !references.Any(x=>x.StartsWith("Penumbra")),"unexpected IPC or hard plugin reference");
         foreach(var suffix in new[]{" -> Dalamud.Plugin.IDalamudPluginInterface.GetIpcSubscriber"," -> TypeSpecification.InvokeFunc"})
-            Check(calls.Where(x=>x.EndsWith(suffix)).Order().SequenceEqual(allowedChannels.Select(x=>x.Split(' ')[0]+suffix)),
+            Check(calls.Where(x=>x.EndsWith(suffix)).Order().SequenceEqual(allowedChannels.Select(x=>x.Split(' ')[0]+suffix)
+                .Concat(suffix.EndsWith(".InvokeFunc")?new[]{"Idle03Pen.Lookup"+suffix}:Array.Empty<string>()).Order()),
                 "unexpected IPC caller");
         var graphics=methods.Where(x=>x.StartsWith("TerraFX.")).Order().ToArray();
         Check(graphics.SequenceEqual(File.ReadAllLines(Data("AllowedMedia.txt")).Order()),"unexpected media API");
@@ -163,6 +172,6 @@ internal static class AssemblyAudit
             Check(!new[]{"FFXIVClientStructs","Dalamud.","System.Net.","System.Diagnostics.Process","unsafe ","DllImport","LibraryImport","File.Write","InvokeFunc("}.Any(source.Contains),
                 "non-local dependency in pure animation code");
         }
-        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground + 1 local airborne footfall filter, zero sound mixer hooks (no game sound creation or game gain changes), {boneStores.Length} Havok component writes, 3 owned BG stores, 1 checked character opacity store, 4 temporary resource IPC calls, 2 ground axis outputs. No packet, actor transform setter, key injection or native import references.");
+        Console.WriteLine($"OK assembly audit {version}, 1 pose + 2 ground + 1 local airborne footfall filter, zero sound mixer hooks, {boneStores.Length} Havok component writes, 3 owned BG stores, 1 checked character opacity store, 10 Penumbra IPC subscribers, 2 ground axis outputs. No packet, actor transform setter, key injection or native import references.");
     }
 }

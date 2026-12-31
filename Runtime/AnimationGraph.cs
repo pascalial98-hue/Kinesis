@@ -4,13 +4,15 @@ namespace Kinesis;
 // One hierarchical state machine. Every request passes through Decide, and
 // only Enter can advance the transition serial or start a new clip. The pose
 // sampler, stride clock, camera logic and IK solver cannot trigger actions.
-internal sealed class AnimationGraph(MotionBank bank)
+internal sealed class AnimationGraph(MotionBank bank,Random? skipRandom=null)
 {
     private readonly IntentTracker intent=new();
+    private readonly SkipClock? skips=bank.Skips is {} phrases?new(phrases,skipRandom):null;
     private readonly ThunderClock? thunder=bank.Thunder is {} lightning?new(lightning):null;
     private readonly StaffClock? glide=bank.Staff is {} tracks?new(tracks):null;
     private readonly StrideClock stride=new();
     private GaitTransfer slow;
+    private StepRelease jumpExit;
     private bool rising,matchJog,fromHop;
     private bool? oppositeLanding;
     private float approachRate;
@@ -54,10 +56,10 @@ internal sealed class AnimationGraph(MotionBank bank)
 
     internal void Clear()
     {
-        glide?.Clear();thunder?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
+        skips?.Clear();glide?.Clear();thunder?.Clear();jump.Clear();facing=default;cycle=0;performanceTime=0;
         turnKey=sidePivot=StrideKey.None;lateralSign=0;lateralLast=sideApproach=adaptive=false;torsoLean=0;intent.Clear();warp.Clear();cursor.Clear();sources.Clear();stride.Clear();tree.Clear();
         key=default;action=brakeLead=null;pivot=null;reason=Change.None;
-        slow=default;rising=matchJog=fromHop=false;oppositeLanding=null;
+        slow=default;jumpExit=default;rising=matchJog=fromHop=false;oppositeLanding=null;
         approachRate=walkPhase=walkRate=runFade=0;
         lead=brakingFrom=0;
         age=clock=stationary=movingFor=observedSpeed=0;preview=Gait.Idle;
@@ -67,6 +69,11 @@ internal sealed class AnimationGraph(MotionBank bank)
     internal AnimationFrame Tick(in FrameInput f,Settings opt,PlantHint foot)
     {
         var frame=TickGround(f,opt,foot);
+        if(skips!=null)
+        {
+            var skip=skips.Tick(frame,opt);
+            if(skip.Active)frame=frame with {Tree=frame.Tree with {Skip=skip}};
+        }
         if(glide==null && thunder==null)return frame;
         if(!frame.Active || frame.State.Group==Branch.Jump || f.Jump.Known ||
             !opt.Transitions || (opt.Profile??MotionProfile.Authored)!=MotionProfile.Authored)
@@ -147,14 +154,24 @@ internal sealed class AnimationGraph(MotionBank bank)
         // are possible, so latch contact matching across the end of the pulse.
         if(opt.BuiltInIdle && key.Node==Node.Story)
         {
-            // The cycle is local. An ordinary short game idle can wrap
-            // dozens of times without resetting this clock or its events.
-            performanceTime+=dt;
-            if(performanceTime>=length)
+            // Shared 03 can pause or enter halfway through its native loop.
+            // Use the same cursor for the round counter and the sampled pose.
+            if(externalPaw && f.Binding.PawLoop)
             {
-                performanceTime-=length;
-                cycle++;
-                age=(float)performanceTime;
+                if(performanceTime-f.Binding.ClipSeconds>length*.5f)cycle++;
+                performanceTime=age=f.Binding.ClipSeconds;
+            }
+            else
+            {
+                // An ordinary short game idle can wrap dozens of times
+                // without resetting the local show or its events.
+                performanceTime+=dt;
+                if(performanceTime>=length)
+                {
+                    performanceTime-=length;
+                    cycle++;
+                    age=(float)performanceTime;
+                }
             }
             clock=(float)performanceTime;
         }
@@ -175,8 +192,8 @@ internal sealed class AnimationGraph(MotionBank bank)
             Enter(next,f,opt,m,foot);
             if(opt.BuiltInIdle && next.Node==Node.Story)
             {
-                clock=age=overrun;
-                performanceTime=overrun;
+                    clock=age=f.Binding.PawLoop?f.Binding.ClipSeconds:overrun;
+                    performanceTime=clock;
                 cycle=1;
             }
             else cycle=0;
@@ -210,7 +227,12 @@ internal sealed class AnimationGraph(MotionBank bank)
         if(Math.Abs(f.Binding.Strafe)>.42f)lateralSign=Math.Sign(f.Binding.Strafe);
         else if(!lateralLast)lateralSign=0;
         bool lateral=f.LateralInput || Math.Abs(f.Binding.Strafe)>.02f;
-        if(key.Node==Node.Stride && !profile.FromLive(key) && next.Requested &&
+        if(jumpExit.Active && next.Cause==Change.Recover)
+        {
+            var src=jumpExit.Source;
+            stride.Align(gait,Frac(src.Clip!.Out-(src.Clip.Duration-src.Seconds)/gait.Period()));
+        }
+        else if(key.Node==Node.Stride && !profile.FromLive(key) && next.Requested &&
            next.Cause is Change.Resume or Change.Shift or Change.Recover)
         {
             Search.Prepare(profile);
@@ -238,7 +260,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         // A true move_b reversal hands back to a lateral source, while
         // facing A/D uses the same forward clock as W/S.
         bool forward=profile==MotionProfile.Authored && !sidePivot.SideKey();
-        var mask=action==null?default:BlendTree.ActionMask(key,action.Duration,sampleClock,sourceRate,depth,forward);
+        var mask=action==null?default:BlendTree.ActionMask(key,action.Duration,sampleClock,sourceRate,depth,forward,bank.Kit.Rossi);
         if(slow.Active)
         {
             sampleClock=clock*slow.Tempo+slow.Entry;
@@ -257,7 +279,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         // The start is still at full weight here. Align the loop under it
         // once. A moving strafe, external performance or a turn has its own
         // phase authority and cannot be sought by this preparation pass.
-        if(adaptive && !stride.Prepared && action!=null &&
+        if(adaptive && !bank.Kit.Rossi && !stride.Prepared && action!=null &&
            key.Node is Node.Dash or Node.Start && !lateral && age>=.045f &&
            profile==MotionProfile.Authored && m.Moving && f.Binding.Gait==gait &&
            !f.Binding.NativeLead && !f.Binding.Paw && !f.Travel.Active)
@@ -282,6 +304,11 @@ internal sealed class AnimationGraph(MotionBank bank)
             var catchClip=bank.Turns.Get(ActionKey.RunPivot,key.Side==Side.Left?Side.Right:Side.Left).Clip;
             pose=pose with {Landing=new(catchClip,sampleClock,1),
                 LandingMix=JogTurn.LandingWeight(key.Mode,sampleClock)};
+        }
+        if(jumpExit.Active && age<jumpExit.Span)
+        {
+            var src=jumpExit.Source;
+            pose=pose with {WalkOff=jumpExit with {Age=age,Source=src with {Seconds=src.Seconds+age*src.Rate}}};
         }
         if(rising && age<runFade)
         {
@@ -387,7 +414,8 @@ internal sealed class AnimationGraph(MotionBank bank)
             return observed?new(Node.Stride,g,Change.Disable):new(Node.Idle,Gait.Idle,Change.Disable);
         if(key.Turning && (!turns || key.Mode==PivotMode.Curve && !opt.CameraTurns))
             return observed?new(Node.Stride,g,Change.Disable):new(Node.Idle,Gait.Idle,Change.Disable);
-        if(coast && key.Moving)return new(Node.Brake,Gait.Sprint,Change.Release);
+        if(coast && key.Moving && (f.Travel.Gait==Gait.Sprint || bank.Kit.Rossi && f.Travel.Gait==Gait.Walk && key.Gait==Gait.Walk))
+            return new(Node.Brake,f.Travel.Gait,Change.Release);
         if(turns && f.Travel.Pivot && key.Mode!=PivotMode.Keys && held &&
            (key.Moving || key.Node==Node.Brake && age<.215f || key.Node==Node.Idle && age<.20f))
             return new(Node.Pivot,f.Travel.Gait,Change.Reverse,PivotMode.Keys,MathF.PI);
@@ -436,6 +464,13 @@ internal sealed class AnimationGraph(MotionBank bank)
         }
         if(key.Node==Node.Brake)
         {
+            // A real shared 03 has already started. Its body must not wait
+            // for a long walk recovery or skip the jump after sprinting.
+            if(opt.BuiltInIdle && p.Paw)
+            {
+                skipJump=false;
+                return Performance(p);
+            }
             if(demo && (held || m.Moving || p.Paw))
                 return p.Paw?Performance(p):new(Node.Idle,Gait.Idle,Change.Resume);
             bool sprint=key.Gait==Gait.Sprint;
@@ -455,7 +490,7 @@ internal sealed class AnimationGraph(MotionBank bank)
         if(p.Paw)
         {
             Node target=p.PawLoop?Node.Story:skipJump?Node.PawHold:Node.PawIntro;
-            if(key.Node!=target || !externalPaw && target==Node.PawIntro)return Performance(p);
+            if(key.Node!=target || !externalPaw && target is Node.PawIntro or Node.Story)return Performance(p);
             return default;
         }
         if(key.Group==Branch.Performance)
@@ -510,6 +545,22 @@ internal sealed class AnimationGraph(MotionBank bank)
             ?Search.Slow(support,stride.Phase,f.Dt*tempo,before.Turning,FootfallClock.Target(f.Binding),
                 boost/tempo/(f.Binding.Length is >.7f and <1.35f?f.Binding.Length:Gait.Walk.Period()),tempo):default;
         var side=slow.Active?slow.Side:next.Side??tree.SelectSide(next,before,stride.Phase,m,support);
+        jumpExit=default;
+        bool rossi=bank.Kit.Rossi && (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored;
+        // A standing sprint can be preceded by a few native run samples.
+        // A first step that is still being blended in isn't a rolling dash.
+        bool rollingDash=next.Node==Node.Dash && before.Moving &&
+            !(before.Node==Node.Start && age<.18f);
+        // When already moving, the planted foot takes priority over the
+        // phase of the (usually just reset) destination sprint timeline.
+        if(rossi && !rollingDash && next.Node is Node.Start or Node.Dash && next.Side==null)
+            side=RossiBlend.SideFor(next.Gait,bank,f.Binding,side);
+        if(rossi && rollingDash && next.Side==null && support.Pose.Usable)
+            side=Search.DashSide(support,side);
+        if(rossi && next.Node==Node.Stride && next.Cause==Change.Recover &&
+           before is {Node:Node.Land,Gait:not Gait.Idle} && before.Gait==next.Gait &&
+           !f.LateralInput && f.Binding.Strafe==0 && !m.Reverse)
+            jumpExit=jump.Exit(f.Dt);
         lead=brakingFrom=0;brakeLead=null;
         if(next.Mode==PivotMode.Keys && next.Gait==Gait.Sprint)
         {
@@ -544,6 +595,8 @@ internal sealed class AnimationGraph(MotionBank bank)
             Change.LateralStop=>opt.Profile?.StockOnly==true?.145f:before.Gait==Gait.Walk?.268f:.348f, Change.Demo=>.22f, _=>.121f
         };
         if(wasCut)join=Math.Max(join,.142f);
+        if(rossi && key.Node is Node.Start or Node.Dash)
+            join=Math.Max(join,rollingDash?.24f:.20f);
         if(key.Group==Branch.Jump)
         {
             // Drop every ground latch here, including an interrupted
@@ -565,10 +618,12 @@ internal sealed class AnimationGraph(MotionBank bank)
                 Pivots++;
                 break;
             case Node.Dash:
-                action=bank.Turns.Get(ActionKey.Dash,side).Clip;Sprints++;join=Math.Max(join,.146f);
+                action=rossi && !rollingDash?bank.Pair(Gait.Idle,Gait.Sprint,side):
+                    bank.Turns.Get(ActionKey.Dash,side).Clip;
+                Sprints++;join=Math.Max(join,.146f);
                 break;
             case Node.Start:
-                action=f.Binding.NativeLead && key.Gait==Gait.Run?bank.Lead:bank.Pair(Gait.Idle,key.Gait,side);
+                action=!rossi && f.Binding.NativeLead && key.Gait==Gait.Run?bank.Lead:bank.Pair(Gait.Idle,key.Gait,side);
                 break;
             case Node.Downshift:
                 action=bank.Pair(before.Gait,key.Gait,side);
@@ -600,7 +655,9 @@ internal sealed class AnimationGraph(MotionBank bank)
         bool carryBeat=next.Cause==Change.Finish && key.Node==Node.Stride &&
             before.Moving && before.Gait==key.Gait;
         stride.Enter(key,before,action,f,sourceRate,carryBeat,
-            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored && !sidePivot.SideKey());
+            (opt.Profile??MotionProfile.Authored)==MotionProfile.Authored && !sidePivot.SideKey(),
+            rossi && (key.Node is Node.Start or Node.Dash || next.Cause==Change.Recover ||
+                next.Cause==Change.Finish && before.Node is Node.Start or Node.Dash));
         warp.Enter(key,before,m,f,next.Arc,entryGain,adaptive);
     }
 }

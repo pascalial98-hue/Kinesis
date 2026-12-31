@@ -81,6 +81,12 @@ internal sealed class Scene(Performance data)
         Count=0;
         if(data.HasStaff || !pose.Time.Valid || !pose.Time.Loop)return 0;
         float f=pose.Time.Frame;
+        if(data.Dagger is {} blade)
+        {
+            if(blade.Sample(pose,wristFrame,out var transform,out _,out float opacity))
+                Solid(0,transform,opacity);
+            return Count;
+        }
         bool resample=wristFrame>=0 && wristFrame!=f;
         Vector3 dl=default,dr=default;
         if(resample)
@@ -157,7 +163,15 @@ internal sealed class Scene(Performance data)
         if(lightning!=null)return Count=lightning.Draw(Items,pose,camera);
         if(data.HasStaff)return DrawStaff(pose,camera);
         if(!pose.Time.Loop)return 0;
-        if(!nativeProps)EvaluateProps(pose);
+        Vector3 displacement=default;
+        if(data.Dagger is {} blade)
+        {
+            // Native drawing replaces only the blade. Its trails are emitted here
+            // even while a temporary scene owns the solid or GPose is paused.
+            if(!blade.Sample(pose,-1,out var transform,out displacement,out float opacity))return 0;
+            if(!nativeProps)Solid(0,transform,opacity);
+        }
+        else if(!nativeProps)EvaluateProps(pose);
         float f=pose.Time.Frame;
         var basis=Matrix4x4.CreateFromQuaternion(camera);
         float unit=new Vector3(pose.Root.M11,pose.Root.M12,pose.Root.M13).Length();
@@ -170,7 +184,7 @@ internal sealed class Scene(Performance data)
             var a=m.Keys[n];var b=m.Keys[n+1];
             float alpha=float.Lerp(a.Alpha,b.Alpha,x);
             if(alpha<.008f)continue;
-            var pos=Vector3.Transform(Vector3.Lerp(a.P,b.P,x),pose.Root);
+            var pos=Vector3.Transform(Vector3.Lerp(a.P,b.P,x)+displacement,pose.Root);
             var frame=Matrix4x4.CreateScale(unit*float.Lerp(a.Size,b.Size,x))*
                 Matrix4x4.CreateRotationZ(float.Lerp(a.Angle,b.Angle,x))*basis*Matrix4x4.CreateTranslation(pos);
             Items[Count++]=new(-1,m.Texture,frame,new(m.Tint,Math.Min(1,alpha)));
@@ -183,6 +197,7 @@ internal sealed class Scene(Performance data)
 // compose a small local additive offset. Avoid accumulating on a held pose.
 internal sealed class FaceLayer(Performance show)
 {
+    internal RossiDagger? Dagger=>show.Dagger;
     private readonly int[] map=new int[show.Face.Length];
     private readonly PortraitKey[] deltas=new PortraitKey[show.Face.Length];
     private readonly BonePose[] saved=new BonePose[show.Face.Length], applied=new BonePose[show.Face.Length];
@@ -223,8 +238,19 @@ internal sealed class FaceLayer(Performance show)
         for(int j=0;j<map.Length;j++)
         {
             var b=raw[j];
-            if(last && (b.Offset-applied[j].Offset).LengthSquared()<1e-16f &&
-                Quaternion.Subtract(b.Rotation,applied[j].Rotation).LengthSquared()<1e-12f)b=saved[j];
+            if(last)
+            {
+                bool heldP=(b.Offset-applied[j].Offset).LengthSquared()<1e-16f;
+                bool heldQ=Quaternion.Subtract(b.Rotation,applied[j].Rotation).LengthSquared()<1e-12f;
+                // A blink can refresh just the rotation of a held bone. Never
+                // add Rossi's offset a second time to the untouched component.
+                if(show.Dagger!=null)
+                {
+                    heldQ|=Quaternion.Add(b.Rotation,applied[j].Rotation).LengthSquared()<1e-12f;
+                    b=new(heldQ?saved[j].Rotation:b.Rotation,heldP?saved[j].Offset:b.Offset);
+                }
+                else if(heldP && heldQ)b=saved[j];
+            }
             saved[j]=b;
             var x=deltas[j];
             var off=b.Offset+Vector3.Transform(x.P*scales[j],b.Rotation);

@@ -72,7 +72,7 @@ internal sealed class PropSession
         {
             scene=new(show);
             windows=PropBatch.Windows(show);
-            paths=PropArchive.Paths;
+            paths=PropArchive.PathsFor(show);
         }
         else
         {

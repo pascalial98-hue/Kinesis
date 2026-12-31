@@ -35,7 +35,8 @@ public sealed unsafe partial class Plugin
     private DriveOptions DriveFlags=>new(source.Drive && config.Enabled && config.Transitions && config.Advance,
         config.Turns && config.TurnDelay && (source.Live&LiveSlot.Turns)==0,config.CameraTurns && (source.Live&LiveSlot.Turns)==0,config.WaitFullTurn,
         float.IsFinite(config.AdvanceGain)?Math.Clamp(config.AdvanceGain,0,1):0,
-        config.SoftDash && config.Dash && source==MotionProfile.Authored);
+        config.SoftDash && config.Dash && source==MotionProfile.Authored,
+        WalkStop:bank.Kit.Rossi && source==MotionProfile.Authored);
 
     private void InstallGround()
     {
@@ -105,7 +106,8 @@ public sealed unsafe partial class Plugin
         if(lastReport==summary.Serial)return;
         lastReport=summary.Serial;
         var a=summary.Travel;
-        string type=a.Stop?"疾跑急停":a.Pivot?(a.Gait==Gait.Walk?"步行折返":"疾跑折返"):"双键减速";
+        string type=a.Stop?(a.Gait==Gait.Walk?"步行收步":"疾跑急停"):
+            a.Pivot?(a.Gait==Gait.Walk?"步行折返":"疾跑折返"):"双键减速";
         string end=summary.Reason switch {
             EndStep.Complete=>"收住",EndStep.Blocked=>"受阻",EndStep.Timeout=>"超时退出",
             EndStep.Drift=>"方向或步幅改变", EndStep.Unconfirmed=>"未确认步幅",_=>"中止"};

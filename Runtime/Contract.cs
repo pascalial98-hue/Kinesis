@@ -88,7 +88,7 @@ internal readonly record struct ObservedStride(StrideKey Physical,bool Jump,bool
 }
 
 internal readonly record struct Settings(bool Transitions,bool Turns,bool CameraTurns,bool Dash,
-    bool LongRecovery,bool AutoPaw,bool Theatre,float IdleDelay,float BodySway,bool Secondary,MotionProfile? Profile=null,bool Adaptive=true,bool JumpMotion=true,float BodyInertia=1,bool BuiltInIdle=false,bool ThunderEnabled=true)
+    bool LongRecovery,bool AutoPaw,bool Theatre,float IdleDelay,float BodySway,bool Secondary,MotionProfile? Profile=null,bool Adaptive=true,bool JumpMotion=true,float BodyInertia=1,bool BuiltInIdle=false,bool ThunderEnabled=true,bool SkipEnabled=true)
 {
     internal static Settings Default=>new(true,true,true,true,true,false,true,3.5f,1,true);
 }
@@ -158,7 +158,7 @@ internal readonly record struct StepRelease(Take Source,float Age,float Span)
 }
 internal readonly record struct PoseTree(StridePose Basis,Take Action,Layers Mask,float JoinSeconds,
     Take BrakeLead=default,float BrakeWeight=0,RootSample Root=default,PoseSources Sources=default,Take Landing=default,float LandingMix=0,StepRelease WalkOff=default,
-    StepTiming Timing=default)
+    StepTiming Timing=default,SkipBlend Skip=default)
 {
     // Fade weights and GPose advance on the nominal clock. Only the
     // sampled pose (including the inertializer's look-ahead) is retimed.

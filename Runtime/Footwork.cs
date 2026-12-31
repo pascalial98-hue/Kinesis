@@ -91,6 +91,20 @@ internal readonly record struct TurnEnvelope(Gait Gait,bool Full)
 internal static class Footwork
 {
     internal const float SprintDistance=1.18f, SprintSpan=.320f;
+    // Both Rossi walk stops transfer support around frame 21. The root
+    // settles at 47, well before the trailing foot closes at frame 59.
+    // Fit travel to the retargeted sole path, not the source actor's size.
+    internal const float WalkDistance=.90f, WalkSpan=47/60f;
+    internal static float WalkSlide(float seconds)
+    {
+        float u=Unit(seconds/WalkSpan);
+        return WalkDistance*u*(1+u*(1-u));
+    }
+    private static float WalkSpeed(float seconds)
+    {
+        float u=Unit(seconds/WalkSpan);
+        return WalkDistance/WalkSpan*(1-u)*(1+3*u);
+    }
     internal static float Cubic(float u)
     {
         float x=Unit(u);
@@ -106,8 +120,9 @@ internal static class Footwork
     internal static float ContactTime(in Footfall step)
     {
         float t=step.Elapsed;
-        float apex=step.Stop?SprintSpan:step.Envelope.Apex;
-        float v=step.Stop?SprintDistance*1.55f/SprintSpan*SprintRate(t):
+        float apex=step.Envelope.Apex;
+        float v=step.Stop && step.Gait==Gait.Walk?WalkSpeed(t)*step.Gain:
+            step.Stop?SprintDistance*1.55f/SprintSpan*SprintRate(t):
             t<apex?step.Envelope.Speed*(1-t/apex):-step.Envelope.Speed*step.Envelope.ExitShare(t);
         float error=step.Metres-step.Scheduled;
         float dt=error*v/(v*v+1.4f);

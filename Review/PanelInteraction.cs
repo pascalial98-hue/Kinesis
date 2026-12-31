@@ -12,6 +12,76 @@ public sealed unsafe partial class Plugin
     private bool folded,iconPlaced,iconDragged,hadAlert;
     private float fold;
     private float loadingFor;
+    private string ShareLabel {get;set;}="待命";
+    private byte shareBadge=0;
+    private const float ShareLeft=432,ShareRight=778;
+    private const string ShareTitle="Lightless待机动作同步";
+    private const string ShareName=ShareTitle+"（实验）";
+    private const string ShareJoinWarning="开启后，本机待机动作衔接可能出现短暂停顿或跳变。";
+    private const string ShareLoopWarning="从第二轮起，双方都没有待机特效和音效。";
+    private const string ShareScope="发送角色支持与本机动作相同的 14 种体型，好友的角色种族不限。";
+    private const string ShareTooltip=ShareName+"\n"+ShareJoinWarning+"\n"+ShareLoopWarning+
+        "\n\n"+ShareScope+"\n四套动作共用此开关，需 Penumbra 个人合集和 Lightless Sync。"+
+        "\n跟随当前套组和游戏站姿 01–06（高地之民男性 01–04）。可用「变换姿势」切换。"+
+        "\n本人按「站立等待」计时，好友按游戏站姿播放。音量跟随游戏设置。"+
+        "\n状态仅代表本机。资源可能同步给多个配对方，关闭后对方仍保留已收到的文件。";
+    private static readonly string[] ShareBadges=["","同步 · 01","同步 · 02","同步 · 03","同步 · 04","同步 · 05","同步 · 06"];
+    private Vector2 shareGrab;
+    private bool shareDragged;
+    private void ShareButton(Vector2 origin,float scale,PanelPrefs prefs)
+    {
+        Vector2 At(float x,float y)=>origin+new Vector2(x,y)*scale;
+        ImGui.SetCursorScreenPos(At(ShareLeft,6));
+        bool clicked=ImGui.InvisibleButton("##KinesisLL03",new Vector2(ShareRight-ShareLeft,40)*scale);
+        // The longer title occupies part of the previous drag strip.
+        if(ImGui.IsItemActivated())
+        {
+            shareGrab=ImGui.GetIO().MousePos-origin;
+            shareDragged=false;
+        }
+        bool dragging=ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left);
+        if(dragging && ImGui.IsMousePosValid())
+        {
+            shareDragged=true;
+            menuAt=ImGui.GetIO().MousePos-shareGrab;
+        }
+        if(clicked && !shareDragged)
+        {
+            config.ShareIdle03=!config.ShareIdle03;
+            ShareLabel=config.ShareIdle03?"待命":"已关闭";
+            Save();
+        }
+        bool hover=ImGui.IsItemHovered(),on=config.ShareIdle03;
+        if(dragging)ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
+        else if(hover)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.SetTooltip(ShareTooltip);
+        }
+        var draw=ImGui.GetWindowDrawList();
+        var font=ImGui.GetFont();
+        void Caption(string text,float x,float y,float width,float size,uint color)
+        {
+            float em=ImGui.CalcTextSize(text).X/ImGui.GetFontSize();
+            size=Math.Min(size,width/MathF.Max(1,em));
+            draw.AddText(font,size*scale,At(x+(width-em*size)*.5f,y-size*.5f),color,text);
+        }
+        uint mark=on?0xff2ed3ffu:0xffb6b7b9u;
+        draw.AddRectFilled(At(ShareLeft,6),At(ShareRight,46),hover?0xff4a4947u:0xff373635u);
+        draw.AddRectFilled(At(ShareLeft,6),At(ShareLeft+4,46),mark);
+        Caption(ShareTitle,444,26,176,17,0xffffffff);
+        draw.AddRectFilled(At(626,15),At(670,37),0xff60c9ffu);
+        Caption("实验",629,26,38,15,0xff17191au);
+        draw.AddRectFilled(At(682,15),At(683,37),0x40ffffff);
+        Caption(on?ShareLabel:"已关闭",689,26,82,15,mark);
+        if(on)draw.AddRectFilled(At(ShareLeft,44),At(ShareRight,46),mark);
+        if(on && prefs.ShowTheme && prefs.Idle && !menu.Gearsets.Open &&
+           menu.Reveal>=.999f && shareBadge is >=1 and <=6)
+        {
+            draw.AddRectFilled(At(1105,544),At(1208,576),0xff252423);
+            Caption(ShareBadges[shareBadge],1109,560,95,16,mark);
+        }
+    }
     private static readonly string[] RegionIds=Enum.GetNames<Zone>().Select(x=>"##kinesis-"+x).ToArray();
     private static readonly string[] GearIds=Enumerable.Range(0,GearsetPage.Last+1).Select(x=>"##kinesis-gear-"+x).ToArray();
     private void ReadGearsets()
@@ -113,8 +183,9 @@ public sealed unsafe partial class Plugin
         {
             Catalog.GilbertaId=>PanelTheme.Gilberta,
             Catalog.ZhuangId=>PanelTheme.Zhuang,
+            Catalog.RossiId=>PanelTheme.Rossi,
             _=>PanelTheme.Kelubi
-        },loadingKit,config.ThunderEnabled);
+        },loadingKit,config.ThunderEnabled,config.SkipEnabled);
 
     private void FlushChoice()
     {
@@ -136,7 +207,7 @@ public sealed unsafe partial class Plugin
             if(before.Theme!=after.Theme)
             {
                 FlushChoice();
-                ChooseKit(after.Zhuang?Catalog.ZhuangId:after.Gilberta?Catalog.GilbertaId:Catalog.DefaultId);
+                ChooseKit(after.Rossi?Catalog.RossiId:after.Zhuang?Catalog.ZhuangId:after.Gilberta?Catalog.GilbertaId:Catalog.DefaultId);
                 return;
             }
             config.KitChosen=after.Chosen;
@@ -144,10 +215,11 @@ public sealed unsafe partial class Plugin
             config.InertialTravel=after.Inertia;
             config.Idle=after.Idle;
             config.ThunderEnabled=after.ThunderEnabled;
+            config.SkipEnabled=after.SkipEnabled;
             config.IdleSeconds=after.Delay;
             config.Volume=after.Volume;
             if(before.Height!=after.Height)config.HeightCm=after.Height;
-            if(before.Enabled!=after.Enabled || before.Idle!=after.Idle || before.Inertia!=after.Inertia || before.ThunderEnabled!=after.ThunderEnabled)
+            if(before.Enabled!=after.Enabled || before.Idle!=after.Idle || before.Inertia!=after.Inertia || before.ThunderEnabled!=after.ThunderEnabled || before.SkipEnabled!=after.SkipEnabled)
             {
                 Save();savePending=false;
             }
@@ -327,13 +399,13 @@ public sealed unsafe partial class Plugin
                     else if(ImGui.IsItemActive() && !ImGui.IsItemActivated())menuAt+=io.MouseDelta;
                     if(ImGui.IsItemHovered()||ImGui.IsItemActive())ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeAll);
                 }
-                DragHeader("##KinesisMove",0,link.X);
+                DragHeader("##KinesisMove",0,ShareLeft);
                 DragHeader("##KinesisMoveEnd",link.Right,PanelModel.Bounds(Zone.Minimize).X-link.Right);
                 if(ImGui.IsWindowFocused() && !ImGui.IsAnyItemActive() && ImGui.IsKeyPressed(ImGuiKey.Escape,false))
                     menu.Escape();
                 for(Zone z=Zone.Close;z<Zone.Count;z++)
                 {
-                    if(failed && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang)continue;
+                    if(failed && z is Zone.Pick or Zone.PickGilberta or Zone.PickZhuang or Zone.PickRossi)continue;
                     if(!menu.Can(z,prefs))continue;
                     var box=PanelModel.Bounds(z);
                     ImGui.SetCursorScreenPos(origin+new Vector2(box.X,box.Y)*scale);
@@ -379,6 +451,7 @@ public sealed unsafe partial class Plugin
                 prefs=Presentation();
                 menu.Advance(io.DeltaTime,prefs,over);
                 surface.Render(controls,origin,scale,menu,prefs,Activity(),focus);
+                ShareButton(origin,scale,prefs);
                 if(menu.Gearsets.Open)
                 {
                     var field=GearsetPage.Field;

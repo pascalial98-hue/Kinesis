@@ -10,6 +10,8 @@
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(APPDATA)\XIVLauncherCN\addon\Hooks\dev</DalamudLibPath>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Packaging/*.cs;../Adapter/LocalPath.cs"/>
+    <Compile Include="../Review/PackPanel.cs"/>
     <Compile Include="../Review/PanelModel.cs;../Review/PanelArt.cs;../Review/PanelCanvas.cs;../Review/PanelInteraction.cs;../Adapter/Configuration.cs;../Runtime/*.cs;../Stage/*.cs;../Library/*.cs"/>
     <Reference Include="Dalamud;Dalamud.Bindings.ImGui;HexaGen.Runtime">
       <HintPath>$(DalamudLibPath)\%(Identity).dll</HintPath>

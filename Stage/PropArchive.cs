@@ -18,6 +18,10 @@ internal static class PropArchive
     private static readonly string[] Finish=["can","tools","filling"];
     private static readonly string[] Specular=Finish.Select(n=>Root+"texture/"+n+"_s.tex").ToArray();
     internal static readonly string[] Paths=[..Models,..Materials,..Albedo,Normal,..Specular];
+    private const string BladeRoot="bgcommon/kinesis/e4c9a281/";
+    internal static readonly string[] DaggerPaths=[BladeRoot+"bgparts/dagger.mdl",BladeRoot+"material/dagger.mtrl",
+        BladeRoot+"texture/dagger_d.tex",BladeRoot+"texture/dagger_n.tex",BladeRoot+"texture/dagger_s.tex"];
+    internal static string[] PathsFor(Performance show)=>show.Dagger!=null?DaggerPaths:Paths;
     internal static int Surface(int mesh)=>Math.Max(0,mesh-7);
     internal static string[] Maps(int surface)=>
         [Albedo[surface],Normal,Specular[surface switch{0=>0,6=>2,_=>1}]];
@@ -34,6 +38,12 @@ internal static class PropArchive
     }
     internal static void Validate(Performance show)
     {
+        if(show.Dagger!=null)
+        {
+            Check(show.Models is [{Name:"dagger",Texture:0}] &&
+                show.Textures[0] is {Name:"dagger",Format:Blocks.Raw,Width:1024,Height:1024,Channels:4});
+            return;
+        }
         Check(!show.HasStaff && show.Models.Length==Meshes.Length);
         for(int i=0;i<Meshes.Length;i++)
         {
@@ -46,23 +56,25 @@ internal static class PropArchive
     }
     internal static byte[][] Read(Performance show)
     {
-        using var raw=Catalog.First.Open("Scene.gz");
+        using var raw=(show.Dagger!=null?Catalog.Rossi:Catalog.First).Open("Scene.gz");
         return Decode(show,raw);
     }
     internal static byte[][] Decode(Performance show,Stream raw)
     {
         Validate(show);
-        Check(raw.CanSeek && raw.Length is >0 and <2097152 && Convert.ToHexString(SHA256.HashData(raw))==Digest);
+        bool dagger=show.Dagger!=null;
+        string expected=dagger?"32FC3B3DEB9947B794E8BF1243DDD29C53EC88C230FA839F0C0D108F39DE4AD8":Digest;
+        Check(raw.CanSeek && raw.Length is >0 and <2097152 && Convert.ToHexString(SHA256.HashData(raw))==expected);
         raw.Position=0;
         using var buffer=new GZipStream(raw,CompressionMode.Decompress,true);
         using var r=new BinaryReader(buffer);
         Check(r.ReadBytes(4).AsSpan().SequenceEqual("KBG2"u8));
-        byte[][] data=new byte[Paths.Length][];
+        byte[][] data=new byte[PathsFor(show).Length][];
         int slot=0;
-        for(;slot<Models.Length+Materials.Length;slot++)
+        for(;slot<(dagger?2:Models.Length+Materials.Length);slot++)
         {
             int n=r.ReadInt32();
-            Check(n>0 && n<=(slot<Models.Length?262144:65535));
+            Check(n>0 && n<=(slot<show.Models.Length?262144:65535));
             var digest=r.ReadBytes(32);
             var part=r.ReadBytes(n);
             Check(part.Length==n && digest.AsSpan().SequenceEqual(SHA256.HashData(part)));
@@ -71,15 +83,15 @@ internal static class PropArchive
         Check(buffer.ReadByte()==-1);
         // Reuse the exact corrected image bytes of the independent renderer.
         // Prepare all mip levels on the file worker, never in the frame loop.
-        foreach(var key in Surfaces)
+        foreach(var key in dagger?new[]{"dagger"}:Surfaces)
         {
             var skin=show.Textures.Single(t=>t.Name==key);
             data[slot++]=Texture(skin.Width,skin.Pixels,true);
         }
         data[slot++]=Flat(128,128,128); // neutral tangent normal and unoccluded
-        data[slot++]=Flat(195,127,30);  // printed can
+        if(!dagger)data[slot++]=Flat(195,127,30);  // printed can
         data[slot++]=Flat(205,116,75);  // brushed tools
-        data[slot++]=Flat(181,93,0);    // filling
+        if(!dagger)data[slot++]=Flat(181,93,0);    // filling
         Check(slot==data.Length);
         return data;
     }

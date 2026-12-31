@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Numerics;
 using System.Reflection;
 
@@ -105,6 +104,7 @@ internal sealed class MotionBank
     internal readonly KelubiGrip? Knife;
     internal readonly StaffLibrary? Staff;
     internal readonly ThunderLibrary? Thunder;
+    internal readonly SkipLibrary? Skips;
     internal Clip Paw => Clips["paw_hold"];
     internal Clip Lead => Clips["run_start"];
     internal Clip Cycle(Gait gait) => loops[(int)gait];
@@ -120,9 +120,7 @@ internal sealed class MotionBank
     internal MotionBank(MotionKit kit,bool fitShoulders=true)
     {
         Kit=kit;
-        using var blob = Kit.Open("Motion22.gz")
-            ?? throw new FileNotFoundException("Motion22.gz");
-        using var stream = new GZipStream(blob, CompressionMode.Decompress);
+        using var stream=Kit.Open("Motion22.gz");
         using var reader = new BinaryReader(stream);
         if (!reader.ReadBytes(4).AsSpan().SequenceEqual("KM01"u8)) throw new InvalidDataException("KM01");
 
@@ -165,6 +163,7 @@ internal sealed class MotionBank
             throw new InvalidDataException("Incomplete bank");
         shoulders?.Embedded(this);
         if(Kit==Catalog.First)Knife=new(this);
+        if(Kit.Rossi)Skips=new(this);
         foreach (var from in Enum.GetValues<Gait>())
         foreach (var to in Enum.GetValues<Gait>())
         {

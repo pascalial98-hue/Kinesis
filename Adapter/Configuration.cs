@@ -20,7 +20,9 @@ public sealed class Configuration : IPluginConfiguration
         }
     }
     public bool KitChosen;
+    public bool ShareIdle03;
     public bool ThunderEnabled=true;
+    public bool SkipEnabled=true;
     public bool Enabled=true, Idle=true, InertialTravel=true;
     public int Volume=22;
     public float IdleSeconds=3.5f;
@@ -38,7 +40,7 @@ public sealed class Configuration : IPluginConfiguration
     internal float AdvanceGain=>1;
     internal Gains Values=>Gains.Normal;
     internal Settings Options()=>Settings.Default with { AutoPaw=Idle,IdleDelay=IdleSeconds,
-        LongRecovery=true,BuiltInIdle=true,ThunderEnabled=ThunderEnabled,Profile=MotionProfile.Authored };
+        LongRecovery=true,BuiltInIdle=true,ThunderEnabled=ThunderEnabled,SkipEnabled=SkipEnabled,Profile=MotionProfile.Authored };
     internal void Normalize()
     {
         string validKit=Catalog.Resolve(Kit).Id;

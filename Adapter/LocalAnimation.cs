@@ -306,7 +306,8 @@ internal sealed unsafe partial class LocalAnimation : IDisposable
             traceTarget=mixer.Grip;
         }
         mixer.StageBody(stage,indices,ratio);
-        if(terrain && !frame.Aerial.Active && !frame.State.InAir && !frame.Input.Jump.Known)
+        if(terrain && !frame.Aerial.Active && !frame.State.InAir && !frame.Input.Jump.Known &&
+           !(frame.Tree.Skip.Active && mixer.Support.Height>.025f))
         {
             try{Terrain.Merge(obj,pose,local->Data,n,stage,mixer.Support.Height,TerrainGait.From(frame,mixer.Support));}
             catch(Exception e){Terrain.Fault(e);}

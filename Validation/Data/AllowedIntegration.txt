@@ -9,8 +9,9 @@
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_Version
 <>c.<Ready>b__12_0 -> Dalamud.Plugin.IExposedPlugin.get_Version
-<>c.<Update>b__159_0 -> Dalamud.Plugin.IExposedPlugin.get_InternalName
-<>c.<Update>b__159_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
+<>c.<Update>b__166_0 -> Dalamud.Plugin.IExposedPlugin.get_InternalName
+<>c.<Update>b__166_0 -> Dalamud.Plugin.IExposedPlugin.get_IsLoaded
+AssetPack.get_DefaultRoot -> System.Environment.GetFolderPath
 AssetPack.Prepare -> System.IO.Directory.CreateDirectory
 AssetPack.Prepare -> System.IO.File.Delete
 AssetPack.Prepare -> System.IO.File.Exists
@@ -169,27 +170,27 @@ Plugin..ctor -> Dalamud.Plugin.IDalamudPluginInterface.GetPluginConfigDirectory
 Plugin..ctor -> Dalamud.Plugin.Services.ICommandManager.AddHandler
 Plugin..ctor -> Dalamud.Plugin.Services.IFramework.add_Update
 Plugin..ctor -> Dalamud.Plugin.Services.IFramework.OnUpdateDelegate..ctor
-Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddText
-Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImGui.CalcTextSize
-Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
-Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
-Plugin.<ShareButton>g__Caption|249_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
-Plugin.<StandardPanel>g__Action|217_0 -> Dalamud.Bindings.ImGui.ImGui.Button
-Plugin.<StandardPanel>g__Action|217_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
-Plugin.<StandardPanel>g__Action|217_0 -> initobj System.Numerics.Vector2
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.IsMouseDoubleClicked
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
-Plugin.<ThemedPanel>g__DragHeader|269_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<ShareButton>g__Caption|256_1 -> Dalamud.Bindings.ImGui.ImDrawListPtr.AddText
+Plugin.<ShareButton>g__Caption|256_1 -> Dalamud.Bindings.ImGui.ImGui.CalcTextSize
+Plugin.<ShareButton>g__Caption|256_1 -> Dalamud.Bindings.ImGui.ImGui.GetFontSize
+Plugin.<ShareButton>g__Caption|256_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<ShareButton>g__Caption|256_1 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<StandardPanel>g__Action|224_0 -> Dalamud.Bindings.ImGui.ImGui.Button
+Plugin.<StandardPanel>g__Action|224_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
+Plugin.<StandardPanel>g__Action|224_0 -> initobj System.Numerics.Vector2
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.InvisibleButton
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActivated
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemActive
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsItemHovered
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.IsMouseDoubleClicked
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.SetCursorScreenPos
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGui.SetMouseCursor
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGuiIOPtr.get_MouseDelta
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkPos
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImGuiViewportPtr.get_WorkSize
+Plugin.<ThemedPanel>g__DragHeader|276_0 -> Dalamud.Bindings.ImGui.ImU8String.op_Implicit
 Plugin.AfterGraph -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Allowed -> Dalamud.Plugin.Services.ICondition.get_Item
@@ -319,6 +320,7 @@ Plugin.Idle03Command -> Dalamud.Plugin.Services.IChatGui.Print
 Plugin.Idle03Command -> Dalamud.Plugin.Services.IChatGui.Print
 Plugin.Idle03Command -> initobj TypeSpecification
 Plugin.Idle03Command -> initobj TypeSpecification
+Plugin.IdleNote -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.InstallGround -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
 Plugin.InstallGround -> Dalamud.Plugin.Services.IGameInteropProvider.HookFromAddress
 Plugin.InstallGround -> Dalamud.Plugin.Services.IPluginLog.Information
@@ -558,12 +560,11 @@ Plugin.Update -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Update -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Update -> Dalamud.Plugin.Services.ICondition.get_Item
 Plugin.Update -> Dalamud.Plugin.Services.IFramework.get_UpdateDelta
-Plugin.Update -> Dalamud.Plugin.Services.IFramework.get_UpdateDelta
-Plugin.Update -> Dalamud.Plugin.Services.IFramework.get_UpdateDelta
 Plugin.Update -> Dalamud.Plugin.Services.IObjectTable.get_LocalPlayer
 Plugin.Update -> Dalamud.Plugin.Services.IPluginLog.Error
 Plugin.Update -> Dalamud.Plugin.Services.IPluginLog.Information
 Plugin.Update -> initobj AnimationFrame
+Plugin.Update -> initobj Bindings
 Plugin.Update -> initobj Footfall
 Plugin.Update -> initobj PhotoOwner
 Plugin.Update -> initobj StaffTicket
@@ -629,6 +630,7 @@ RideFootsteps.Prepare -> Dalamud.Plugin.Services.IPluginLog.Warning
 RideFootsteps.Prepare -> Dalamud.Plugin.Services.ISigScanner.TryScanText
 RideFootsteps.Update -> Dalamud.Plugin.Services.IPluginLog.Information
 Slice.Read -> System.IO.FileStream.get_SafeFileHandle
+Slice.Read -> System.IO.RandomAccess.Read
 TerrainCompatibility.Ready -> Dalamud.Plugin.IDalamudPluginInterface.get_InstalledPlugins
 TerrainCompatibility.Ready -> System.IO.File.Exists
 TerrainCompatibility.Verify -> System.IO.File.ReadAllText
@@ -646,5 +648,3 @@ WorldGround.MaterialKind -> Dalamud.Plugin.Services.IDataManager.GetFile
 WorldGround.ModelFor -> Dalamud.Plugin.Services.IDataManager.GetFile
 WorldGround.ModelFor -> Dalamud.Plugin.Services.IPluginLog.Debug
 WorldGround.Work -> Dalamud.Plugin.Services.IPluginLog.Debug
-Slice.Read -> System.IO.RandomAccess.Read
-AssetPack.get_DefaultRoot -> System.Environment.GetFolderPath

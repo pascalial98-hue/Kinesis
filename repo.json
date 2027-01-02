@@ -3,7 +3,7 @@
     "Author": "pascalial98-hue",
     "Name": "Kinesis · 律动",
     "InternalName": "Kinesis",
-    "AssemblyVersion": "0.5.0.0",
+    "AssemblyVersion": "0.5.0.1",
     "ApplicableVersion": "any",
     "DalamudApiLevel": 15,
     "RepoUrl": "https://github.com/pascalial98-hue/Kinesis",
@@ -25,7 +25,7 @@
       "洛茜",
       "Rossi"
     ],
-    "Changelog": "0.5.0.0 · 新增第四套动作「洛茜」，步行和慢跑时会随机触发轻快跳步。四套动作支持 Lightless 待机动作同步（实验），默认关闭。开启后本机待机衔接可能有瑕疵，从第二轮起双方都没有待机特效和音效。内置资源采用 LZMA2 无损压缩，首次后台解压并显示进度，后续复用本地缓存。",
+    "Changelog": "0.5.0.1 · 修复本机待机在短时卡顿或暂时读不到站姿时可能从头播放的问题。新增待机诊断日志，可搜索 Kinesis idle keep 和 Kinesis idle reset。四套动作均适用。Lightless 同步与贴地兼容性检查保持原样。",
     "IconUrl": "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/icon.png",
     "ImageUrls": [
       "https://raw.githubusercontent.com/pascalial98-hue/Kinesis/main/docs/store/zhuang.png",
@@ -39,13 +39,13 @@
     "CanUnloadAsync": false,
     "LoadPriority": 0,
     "AcceptsFeedback": false,
-    "TestingAssemblyVersion": "0.5.0.0",
+    "TestingAssemblyVersion": "0.5.0.1",
     "TestingDalamudApiLevel": 15,
-    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.0/Kinesis.zip",
-    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.0/Kinesis.zip",
-    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.0/Kinesis.zip",
+    "DownloadLinkInstall": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.1/Kinesis.zip",
+    "DownloadLinkUpdate": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.1/Kinesis.zip",
+    "DownloadLinkTesting": "https://github.com/pascalial98-hue/Kinesis/releases/download/v0.5.0.1/Kinesis.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
-    "LastUpdate": 1798731929
+    "LastUpdate": 1798881392
   }
 ]

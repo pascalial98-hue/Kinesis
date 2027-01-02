@@ -36,6 +36,10 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly MotionProfile source=MotionProfile.Authored;
     private AnimationGraph graph=>kits.Active.Graph;
     private readonly PhaseBridge bridge=new();
+    private readonly IdleContinuity idleContinuity=new();
+    private float rawDelta;
+    private long nextIdleRepair,nextIdleReset;
+    private int quietRepairs,quietResets;
     private LocalAnimation visual=null!;
     private readonly RideFootsteps rideSteps=new();
     private Performance show=>kits.Active.Show;
@@ -122,16 +126,21 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         Vector3 ray=(Vector3)scene->CurrentCamera->LookAtVector-(Vector3)scene->CurrentCamera->Position;
         return ray.X*ray.X+ray.Z*ray.Z is >.00004f and <1000000f ? MathF.Atan2(ray.X,ray.Z):float.NaN;
     }
-    private enum VisualMode { Blocked, Ground, Jump }
+    private enum VisualMode { Blocked, Ground, Jump, Missing }
     private bool Allowed(Character* c,CharacterBase* model,out string reason)=>
         Allowed(c,model,out reason,false)==VisualMode.Ground;
     private VisualMode Allowed(Character* c,CharacterBase* model,out string reason,bool allowVisualJump,bool allowCover=false)
     {
         reason="等待兼容骨架";
-        if(c==null || model==null || c->DrawObject==null || (nint)c->DrawObject!=(nint)model ||
-           (!c->DrawObject->IsVisible && !(allowCover && Covered(c,model,false,true))) ||
-           model->GetModelType()!=CharacterBase.ModelType.Human ||
-           !Midlander.Supports((int)((Human*)model)->RaceSexId) || model->Skeleton==null) return VisualMode.Blocked;
+        if(c==null)return VisualMode.Blocked;
+        bool missing=model==null || c->DrawObject==null;
+        if(!missing)
+        {
+            if((nint)c->DrawObject!=(nint)model || model->GetModelType()!=CharacterBase.ModelType.Human ||
+               !Midlander.Supports((int)((Human*)model)->RaceSexId))return VisualMode.Blocked;
+            missing=model->Skeleton==null || (!c->DrawObject->IsVisible && !(allowCover && Covered(c,model,false,true)));
+        }
+        if(missing && !allowCover)return VisualMode.Blocked;
         reason="战斗、拔刀、施法或表演中";
         if(c->IsWeaponDrawn || condition[ConditionFlag.InCombat] || condition[ConditionFlag.Casting] ||
            c->Mode!=CharacterModes.Normal) return VisualMode.Blocked;
@@ -143,12 +152,34 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
            condition[ConditionFlag.MountOrOrnamentTransition] || condition[ConditionFlag.Diving] ||
            condition[ConditionFlag.Swimming])return VisualMode.Blocked;
         if(condition[ConditionFlag.Jumping] || condition[ConditionFlag.Jumping61] || c->IsJumping())
-            return allowVisualJump?VisualMode.Jump:VisualMode.Blocked;
-        return VisualMode.Ground;
+            return allowVisualJump && !missing?VisualMode.Jump:VisualMode.Blocked;
+        return missing?VisualMode.Missing:VisualMode.Ground;
     }
 
-    private void Release(string why,bool modelChanged=false)
+    private void IdleNote(string reason,bool repair=false,float gap=0)
     {
+        if(!IdleContinuity.Standing(current.State.Node) || inPhoto)return;
+        long now=Environment.TickCount64;
+        int quiet;
+        if(repair)
+        {
+            if(now<nextIdleRepair){quietRepairs++;return;}
+            nextIdleRepair=now+5000;
+            quiet=quietRepairs;quietRepairs=0;
+        }
+        else
+        {
+            if(now<nextIdleReset){quietResets++;return;}
+            nextIdleReset=now+1000;
+            quiet=quietResets;quietResets=0;
+        }
+        log.Information($"Kinesis idle {(repair?"keep":"reset")} reason={reason}, step={updateStep}, dtMs={rawDelta*1000:F1}, gapMs={gap*1000:F1}, kit={bank.Kit.Id}, body={activeBody:D4}, node={current.State.Node}, session={current.State.Serial}, cycle={current.Cycle}, age={current.Age:F3}, shared={share.Mounted}, suppressed={quiet}.");
+    }
+
+    private void Release(string why,bool modelChanged=false,string? cause=null,float gap=0)
+    {
+        IdleNote(cause??why,gap:gap);
+        idleContinuity.Reset();
         shareGate.PauseCountdown();
         if(current.Aerial.IsThunder)
             log.Information($"Kinesis thunder release, session={current.Aerial.Serial}, age={current.Aerial.Age:F3}, reason={why}, held={veil.Owner.Valid}.");
@@ -230,6 +261,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         nint ikLocal=0;
         try
         {
+            rawDelta=(float)fw.UpdateDelta.TotalSeconds;
             updateStep="player";
             bool logged=client.IsLoggedIn;
             bool photo=logged && client.IsGPosing;
@@ -259,7 +291,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             if(photo)
             {
                 updateStep="gpose";
-                UpdatePhoto(c,client.TerritoryType,(float)fw.UpdateDelta.TotalSeconds,loading ||
+                UpdatePhoto(c,client.TerritoryType,rawDelta,loading ||
                     condition[ConditionFlag.InCombat] || condition[ConditionFlag.Mounted] ||
                     condition[ConditionFlag.RidingPillion] || condition[ConditionFlag.Unconscious]);
                 return;
@@ -281,17 +313,40 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             var mode=Allowed(c,model,out var why,jumpEnabled,allowCover:true);
             bool jumping=mode==VisualMode.Jump;
             if(mode==VisualMode.Blocked) { Release(why, c==null || model==null); return; }
+            var controls=ReadStrideKey(jumpEnabled);
+            var pos=new Vector2(c->Position.X,c->Position.Z);
+            bool localIdle=config.Idle && !share.Mounted && observing;
+            if(mode==VisualMode.Missing)
+            {
+                ikLocal=0;
+                // Retain only the logical clock. No queued pose, old rig or prop
+                // may be applied while the live drawing object is unavailable.
+                bool same=owner==(nint)c && entity==c->EntityId &&
+                    (model==null || draw==(nint)model && (model->Skeleton==null || skel==(nint)model->Skeleton));
+                float drift=Vector2.Distance(pos,previous);
+                var hold=idleContinuity.Plan(current,default,controls,rawDelta,drift/rawDelta,
+                    localIdle && same && drift<=.002f && MathF.Abs(c->Position.Y-current.Input.Height)<.01f,hidden:true);
+                if(hold.Kind==IdleRepair.Hidden)
+                {
+                    IdleNote("rig-gap",true,hold.Gap);
+                    rideSteps.Clear();DropGround();visual.Clear(true);StopShow();
+                    return;
+                }
+                Release("等待兼容骨架",true,hold.Kind==IdleRepair.Timeout?"rig-timeout":"rig-unavailable",hold.Gap);
+                return;
+            }
             int body=(int)((Human*)model)->RaceSexId;
             if(body!=activeBody || owner!=(nint)c || draw!=(nint)model || skel!=(nint)model->Skeleton || entity!=c->EntityId)
             {
-                Release("重新识别本机角色",true);
+                Release("重新识别本机角色",true,owner!=(nint)c || entity!=c->EntityId?"actor-changed":
+                    activeBody!=body?"body-changed":draw!=(nint)model?"model-changed":"skeleton-changed");
+                localIdle=false;
                 activeBody=body;owner=(nint)c; draw=(nint)model; skel=(nint)model->Skeleton; entity=c->EntityId;
             }
             if(record.On)record.Finish(visual.Readback(model));
             activeFoot=Foot.Peet;
-            var dt=(float)fw.UpdateDelta.TotalSeconds;
-            var pos=new Vector2(c->Position.X,c->Position.Z);
-            float speed=observing && dt>0?Vector2.Distance(pos,previous)/dt:0;
+            float distance=observing?Vector2.Distance(pos,previous):0;
+            float speed=rawDelta>0?distance/rawDelta:0;
             observing=true;previous=pos;
             updateStep="phase";
             var live=GamePhase.Observe(model,body,config.Idle);
@@ -301,12 +356,27 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
                 DropGround();
                 if(jumping || live.Jump.Known || current.State.InAir)ikLocal=0;
             }
-            if(!bridge.TryMotion(live,jumping,jumpEnabled,speed,dt,out var binding,out var cue,
+            var step=idleContinuity.Plan(current,live,controls,rawDelta,speed,
+                localIdle && !inTransition && distance<=.002f &&
+                (!current.Active || MathF.Abs(c->Position.Y-current.Input.Height)<.01f));
+            float dt=step.Delta;
+            if(step.Kind==IdleRepair.Timeout)
+            {
+                Release("等待地面步态",cause:"binding-timeout",gap:step.Gap);
+                return;
+            }
+            if(!step.Resolve(bridge,current,live,jumping,jumpEnabled,speed,out var binding,out var cue,
                 coveredThunder:Covered(c,model,false),pendingIdle03:share.Mounted && shareGate.Awaiting &&
                     !inTransition && Environment.TickCount64-poseRequested is >=0 and <=180))
-            {Release(live.NativeStrafe?"原生横移":live.Blocked?"其他动作":"等待地面步态");return;}
+            {
+                string reason=live.Blocked?"blocked-animation":rawDelta is not (>=.00035f and <=.095f)?"frame-delta":
+                    inTransition?"jump-phase":!live.Valid?"no-binding":"phase-rejected";
+                if(IdleContinuity.Standing(current.State.Node))
+                    reason+=$" idle={live.HasIdle} move={live.HasMotion} input={controls.Visual} jump={inTransition} speed={speed:F3}";
+                Release(live.NativeStrafe?"原生横移":live.Blocked?"其他动作":"等待地面步态",cause:reason);
+                return;
+            }
             if(binding.Paw){Release("使用原生站姿");return;}
-            var controls=ReadStrideKey(jumpEnabled);
             var input=controls.Visual;
             bool pressedJump=controls.Jump;
             if(pressedJump || controls.AutoRun)DropGround();
@@ -314,21 +384,24 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             if(share.Mounted)
                 binding=PlayIdle03(c,live,dt,speed,inTransition || pressedJump || controls.AutoRun || input!=StrideKey.None,binding);
             bool driveInput=drive.Accepts(input,live.NativeStrafe);
-            if(!driveInput)DropGround();
+            if(!driveInput || step.Kind!=IdleRepair.None)DropGround();
             if(!visual.Start(interop,scanner)){Release("保持游戏原动作");return;}
             var q=model->Skeleton->Transform.Rotation;
             float rig=MotionMath.YawOf(new(q.X,q.Y,q.Z,q.W),c->Rotation);
             float view=input.Single() || input.Chord()?GameplayView():float.NaN;
             var inputFrame=new FrameInput(dt,pos,c->Position.Y,model->Skeleton->Transform.Scale.Z,
-                c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
+                c->Rotation,rig,view,binding,input,Travel:inTransition || pressedJump || controls.AutoRun || step.Kind!=IdleRepair.None?default:drive.Read(pos,input),Jump:cue,AutoRun:controls.AutoRun);
             updateStep="motion";
-            var frame=graph.Tick(inputFrame,PlaybackOptions(),visual.Support);
+            var frame=step.Tick(graph,inputFrame,PlaybackOptions(),visual.Support);
             if(!frame.Active)
             {
+                IdleNote(!inputFrame.Valid?"invalid-sample":"trajectory-discontinuity");
+                idleContinuity.Reset();
                 if(current.Aerial.IsThunder)Release("地面动作采样中断");
                 else{rideSteps.Clear();DropGround();current=default;visual.Clear();StopShow();state="采样";}
                 return;
             }
+            if(step.Kind!=IdleRepair.None)IdleNote(step.Kind==IdleRepair.Empty?"binding-gap":"long-frame",true,step.Gap);
             if(frame.State.Serial!=current.State.Serial && diagnosticBudget>=1)
             {
                 diagnosticBudget--;
@@ -337,7 +410,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             }
             current=frame;
             state=Label(frame);
-            if(!frame.Aerial.IsThunder && !inTransition && !pressedJump && !controls.AutoRun && frame.State.Group!=Branch.Jump &&
+            if(step.Kind==IdleRepair.None && !frame.Aerial.IsThunder && !inTransition && !pressedJump && !controls.AutoRun && frame.State.Group!=Branch.Jump &&
                driveInput && source.Drive)AfterGraph(frame);
             else DropGround();
             if(record.Armed && (frame.State.Node==Node.Pivot ||
@@ -369,7 +442,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         finally
         {
             visual.QueueTerrain(pi,data,config.Terrain,ikLocal,ikLocal==0?0:client.TerritoryType,
-                (float)fw.UpdateDelta.TotalSeconds,ikLocal!=0 && !failed);
+                rawDelta,ikLocal!=0 && !failed);
         }
     }
 
